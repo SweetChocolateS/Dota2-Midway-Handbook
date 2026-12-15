@@ -1,5 +1,7 @@
 # 迷乱奇境手册
 
+> **开发与上传声明**　本应用完全由 AI 独立开发。用户仅提出需求，未参与任何代码编写。源码提交、文件上传和版本发布也均由 AI 独立完成。
+
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
 **[下载 Windows 版 v1.0](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0/Dota2-Midway-Handbook-v1.0-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
