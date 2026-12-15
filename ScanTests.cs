@@ -1,0 +1,91 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Web.Script.Serialization;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+namespace MidwayAtlas {
+public partial class Atlas {
+    void VerifyScanUI(string dir){
+        var old=collected.ToArray();
+        Switch(Page.Hero,"水晶室女");
+        if(!collecting)ToggleCollection();ResetFilters();Mode(false);
+        ChangeMarks(collectionIndex.Keys.Concat(victories.Keys),false);
+        const string elven="item_dc_elven_tunic";
+        Press(filterKinds[2]);Press(focusButtons[elven]);
+        var chip=(System.Windows.Controls.StackPanel)focusReset.Content;
+        Check(chip.Children.Count==3&&rankButtons.Count==collectionIndex[elven].Owners.Count&&rankButtons.Values.All(b=>((System.Windows.Controls.Grid)b.Content).Children.Count==2),"筛选标签图标与简洁英雄行");
+        Snap(dir,"elven.png",1240,760);
+        Press(focusReset);Press(filterKinds[1]);
+        Check(visibleMarks.Count==184,"全部纪念品");
+        Press(relicKinds[1]);Check(visibleMarks.Count==59&&visibleMarks.All(c=>c.Owners.Count>1),"通用至少两名英雄");
+        Press(relicKinds[2]);Check(visibleMarks.Count==125&&visibleMarks.All(c=>c.Owners.Count==1),"仅一位英雄的专属");
+        Press(filterKinds[3]);Check(visibleMarks.Count==31,"英雄目录");
+        Press(markButtons["map.axe"]);Press(filterStates[1]);
+        Check(visibleMarks.Count==30&&visibleMarks.All(c=>c.Character.id!="axe"),"手动英雄通关");
+        var before=collected.ToArray();Press(scanButton);Snap(dir,"scan.png",1240,760);
+        Snap(dir,"scan-small.png",790,470);
+        var demo=new ShotScanner.Result{Kind=ShotScanner.Heroes,Candidates=victories.Keys.ToArray(),Found=new System.Collections.Generic.HashSet<string>(new[]{"map.lina"}),Colored=1,W=20,H=20};
+        ShowResult(demo,Picture("水晶室女"));Press(scanCancel);
+        Check(collected.SetEquals(before)&&!scanning,"取消识别不改进度");
+        Press(scanButton);ShowResult(demo,Picture("水晶室女"));Press(scanAccept);
+        Check(heroPage&&filterState==1&&visibleMarks.Count==29&&collected.Contains("map.axe")&&collected.Contains("map.lina"),"合并只增加新英雄");
+        Press(undoButton);Check(collected.SetEquals(before),"一次撤销整张截图");
+        Press(scanButton);ShowResult(demo,Picture("水晶室女"));Press(scanReplace);Press(scanAccept);
+        Check(heroPage&&visibleMarks.Count==30&&!collected.Contains("map.axe")&&collected.Contains("map.lina"),"仅同步英雄");
+        var relicKey=db.souvenirs.First().id;ChangeMarks(new[]{relicKey,"item_dc_enchanted_quiver"},true);
+        Press(scanButton);demo.Kind=ShotScanner.Antiques;demo.Candidates=db.achievementAntiques;
+        demo.Found.Clear();demo.Found.Add(elven);ShowResult(demo,Picture("水晶室女"));Press(scanReplace);Press(scanAccept);
+        Check(filterKind==2&&filterState==1&&visibleMarks.Count==25&&collected.Contains(elven)&&collected.Contains(relicKey)
+            &&collected.Contains("map.lina")&&collected.Contains("item_dc_enchanted_quiver"),"成就同步保护其他类型和中间件");
+        Check(new CollectionStore(storePath).Load().SetEquals(collected),"通关和物品进度重开保存");
+        bool refused=false;
+        try{
+            var clean=BitmapSource.Create(800,610,96,96,PixelFormats.Bgr32,null,new byte[800*610*4],3200);
+            new ShotScanner(db,Picture).Scan(clean);
+        }catch(InvalidDataException){refused=true;}
+        Check(refused,"无关图片不能作为空进度导入");
+        Passed("精灵外衣图标与英雄列、59 件通用和 125 件专属纪念品、31 位英雄通关记录的勾选及筛选均通过。");
+        Passed("截图预览、取消、只补勾、按类别同步、保护其他进度、持久化和一次撤销均通过。");
+        StoreMarks(new System.Collections.Generic.HashSet<string>(old),false);
+        ToggleCollection();
+    }
+    void ScanTests(string[] args){
+        var engine=new ShotScanner(db,Picture);
+        Directory.CreateDirectory(args[1]);
+        var log=new System.Collections.Generic.List<string>();
+        var serializer=new JavaScriptSerializer();
+        foreach(string file in args.Skip(2)){
+            var input=System.Threading.Tasks.Task.Run(()=>ShotScanner.Read(file)).Result;
+            foreach(var zoom in new[]{1.0,.75,1.45,.62,2.0,0.0}){
+                BitmapSource shot=input;
+                if(zoom!=1&&zoom>0)shot=new TransformedBitmap(input,new ScaleTransform(zoom,zoom));
+                if(zoom==0){
+                    using(var stream=new MemoryStream()){
+                        var codec=new JpegBitmapEncoder{QualityLevel=88};codec.Frames.Add(BitmapFrame.Create(input));codec.Save(stream);stream.Position=0;
+                        shot=BitmapFrame.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+                    }
+                }
+                if(!shot.IsFrozen)shot.Freeze();
+                try{
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    var r=System.Threading.Tasks.Task.Run(()=>engine.Scan(shot)).GetAwaiter().GetResult();
+                    var elapsed=clock.ElapsedMilliseconds;
+                    if(zoom==1){
+                        OpenScan();ShowResult(r,shot);
+                        Snap(args[1],"review-"+r.Kind+".png",1240,760);
+                        if(r.Review.Count>0){Press(scanFilters[2]);Snap(args[1],"confirm.png",1060,693);}
+                        Press(scanMerge);Press(scanAccept);
+                        Snap(args[1],"after-"+r.Kind+".png",1240,760);
+                        if(r.Kind==1){Press(relicKinds[2]);Snap(args[1],"exclusive-items.png",1240,760);}
+                    }
+                    log.Add(string.Format("{0}  {1}  {2} / {3}  mean {4:F3} min {5:F3}  review {6}  unresolved {7}  {8} ms",
+                        r.Kind,zoom,r.Found.Count,r.Candidates.Length,r.Average,r.Weakest,r.Review.Count,r.Unresolved,elapsed));
+                    File.WriteAllText(System.IO.Path.Combine(args[1],r.Kind+"-"+zoom+".json"),serializer.Serialize(r));
+                }catch(Exception err){log.Add(input.PixelWidth+" x "+zoom+"  "+err.Message);}
+            }
+            File.WriteAllLines(System.IO.Path.Combine(args[1],"scan-log.txt"),log,new System.Text.UTF8Encoding(true));
+        }
+    }
+}
+}

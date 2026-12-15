@@ -1,0 +1,189 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Input;
+using System.Windows.Automation;
+
+namespace MidwayAtlas {
+public partial class Atlas {
+    string Category(Item i) {
+        switch (i.kind) {
+            case "antique": return "古董";
+            case "gear": return "普通成装";
+            case "relicPart": return "古董中间件";
+            default: return i.routes.Length==0?"基础散件":"合成散件";
+        }
+    }
+    static TextBlock Section(string title) {
+        var t=T(title,15,White,true);t.Margin=M(0,15,0,7);return t;
+    }
+    Button Chip(string text, Action action){
+        var b=Btn(text,action);b.MinHeight=27;b.FontSize=12;b.Padding=M(8,4,8,4);b.Margin=M(0,0,6,6);return b;
+    }
+    // All transitive products are discoverable, even when a hero's shop omits one.
+    // Keep only the shortest path to each final product to avoid duplicate tiles.
+    Dictionary<Item,string> UpgradePaths(Item part){
+        var seen=new HashSet<string>{part.id};
+        var paths=new Dictionary<Item,string>();var queue=new Queue<Item>();
+        queue.Enqueue(part);
+        while(queue.Count!=0){
+            var s=queue.Dequeue();
+            foreach(var dest in parents[s.id]){
+                if(!seen.Add(dest.id))continue;
+                paths[dest]=(s==part?part.name:paths[s])+" → "+dest.name;
+                queue.Enqueue(dest);
+            }
+        }
+        return paths;
+    }
+    bool InPool(Item i){return hero!=null && hero.Has(i.id);}
+    void RenderTargets(string title, IEnumerable<Item> targets,Dictionary<Item,string> paths){
+        var items=targets.OrderBy(i=>InPool(i)?0:1).ThenBy(i=>i.Final?0:1).ThenBy(i=>i.name,StringComparer.Create(CN,false)).ToArray();
+        if(items.Length==0)return;
+        detail.Children.Add(Section(title+"   ·   "+items.Length));
+        var list=new WrapPanel();Label(list,title);
+        foreach(var item in items){
+            var dest=item;var b=Btn("",()=>DetailJump(dest),"合成"+dest.name);
+            var line=Stack(true);line.Children.Add(Pic(dest.id,31,23));
+            var t=T(dest.name,13,InPool(dest)?Teal:White,true);t.Margin=M(6,0,2,0);line.Children.Add(t);
+            if(InPool(dest)){var m=T("✓",12,Teal,true);m.Margin=M(3,0,1,0);line.Children.Add(m);}
+            b.Padding=M(5,4,6,4);b.Content=line;b.Tag=dest;b.Margin=M(0,0,6,6);b.ToolTip=paths[dest];
+            AutomationProperties.SetHelpText(b,paths[dest]);list.Children.Add(b);
+        }
+        detail.Children.Add(list);
+    }
+    void Upgrades(Item i) {
+        if(parents[i.id].Count==0)return;
+        var paths=UpgradePaths(i);
+        RenderTargets("可直接合成",parents[i.id],paths);
+        RenderTargets("经其他散件可合成",paths.Keys.Where(p=>p.Final && !parents[i.id].Contains(p)),paths);
+        if(hero!=null&&paths.Keys.Any(InPool)){
+            detail.Children.Add(Wrap("✓ 表示在"+hero.name+"的候选池中。悬停可查看合成路径。",12,Teal));
+        }else if(paths.Keys.Any(p=>p.Final && !parents[i.id].Contains(p))){
+            detail.Children.Add(Wrap("悬停查看合成路径，点击装备查看完整配方。",12,Muted));
+        }
+    }
+    void Describe(Item i){
+        if(history.Count!=0){
+            var bar=Stack(true);var back=Chip("‹  返回"+history.Peek().Item1.name,Back);back.ToolTip="返回上一件装备  ·  Backspace";
+            bar.Children.Add(back);
+            if(history.Count>1){var home=Chip("回到起点",()=>{var first=history.Last();history.Clear();current=first.Item1;MarkCurrent();RenderDetail();detailScroll.ScrollToVerticalOffset(first.Item2);});bar.Children.Add(home);}
+            bar.Margin=M(0,0,0,3);detail.Children.Add(bar);
+        }
+        var top=G(null,new[]{70.0,-1,85});
+        var icon=Pic(i.id,58,44);icon.HorizontalAlignment=HorizontalAlignment.Left;At(top,icon);
+        var heading=Stack();
+        heading.Children.Add(T(Category(i),11,i.kind=="antique"?Gold:Teal,true));
+        var name=Wrap(i.name,21,White);name.FontWeight=FontWeights.SemiBold;name.LineHeight=28;heading.Children.Add(name);heading.Children.Add(T(i.english,11,Muted));At(top,heading,0,1);
+        var price=Stack();price.VerticalAlignment=VerticalAlignment.Center;price.HorizontalAlignment=HorizontalAlignment.Right;
+        var cap=T("物品标价",11,Muted);cap.HorizontalAlignment=HorizontalAlignment.Right;price.Children.Add(cap);
+        var cost=T(N(i.cost)+" 金",15,Gold,true);cost.HorizontalAlignment=HorizontalAlignment.Right;price.Children.Add(cost);At(top,price,0,2);
+        detail.Children.Add(top);
+        if(i.kind=="antique"||i.kind=="relicPart")AddCollectionMark(i.id);
+        if(hero!=null && i.Final && !InPool(i)){
+            var tip=Wrap("此项未列入"+hero.name+"的"+Category(i)+"候选池。",12,Gold);tip.Margin=M(0,8);detail.Children.Add(tip);
+        }
+        if(i.stats!=null && i.stats.Length>0){
+            var attributes=new WrapPanel{Margin=M(0,10,0,0)};
+            foreach(var s in i.stats){var p=Pill(s,"#ABD7CE","#23393B");p.Margin=M(0,0,5,4);attributes.Children.Add(p);}
+            detail.Children.Add(attributes);
+        }
+        var description=Wrap(i.intro,13,"#D3DCE4");description.Margin=M(0,5,0,0);Label(description,"装备介绍");detail.Children.Add(description);
+    }
+    void Recipes(Item item) {
+        if(item.routes.Length==0){
+            if(item.Final)detail.Children.Add(Wrap("此装备无需合成。",12,Muted));
+            return;
+        }
+        var header=G(null,new[]{-1.0,108});header.Margin=M(0,14,0,6);
+        At(header,T("合成散件"+(item.routes.Length>1?"   ·   "+item.routes.Length+" 选 1":""),15,White,true));
+        var note=T("点击散件查去向",11,Muted);note.HorizontalAlignment=HorizontalAlignment.Right;At(header,note,0,1);
+        detail.Children.Add(header);
+        for(int n=0;n<item.routes.Length;n++)RenderRoute(item,item.routes[n],n);
+        if(!String.IsNullOrWhiteSpace(item.note)){
+            var extra=Wrap(item.note,12,Muted);extra.Margin=M(0,1,0,3);detail.Children.Add(extra);
+        }
+    }
+    void RenderDetail(){
+        detail.Children.Clear();detailScroll.ScrollToTop();
+        if(augmentView){AugmentFooter();return;}
+        if(souvenirView){SouvenirDetail();return;}
+        if(current==null){
+            var p=Stack();p.Margin=M(12,30,0,0);p.Children.Add(T("没有匹配结果",21,White,true));
+            p.Children.Add(Wrap("换个关键词，或清空搜索查看完整目录。",14));
+            var b=Btn("清空搜索",()=>query.Clear());b.HorizontalAlignment=HorizontalAlignment.Left;b.Margin=M(0,16);p.Children.Add(b);detail.Children.Add(p);footer.Text="离线资料库   ·   未找到匹配条目";return;
+        }
+        var i=current;
+        Describe(i);
+        bool viaIngredient=history.Count!=0 && parents[i.id].Contains(history.Peek().Item1);
+        if(!i.Final||viaIngredient){Upgrades(i);Recipes(i);}else{Recipes(i);Upgrades(i);}
+        if(i.Final){
+            Portraits(i.kind=="antique"?"可出这件古董的英雄":"普通商店可刷出的英雄",db.heroes.Where(h=>h.Has(i.id)),h=>OpenHero(h,i));
+        }
+        footer.Text=hero!=null?"候选池   /   "+hero.name+"     ·     普通商店与限时特卖分开统计":
+                   "离线资料库   /   "+db.heroes.Length+" 位英雄    ·    "+db.items.Length+" 件装备与散件    ·    "+db.items.Sum(x=>x.routes.Length)+" 条合成路线";
+    }
+    void RenderRoute(Item i,Route r,int k){
+        var lines=Stack();var card=B(lines,"#151C22","#303D47",6,M(9,6,9,6));card.Margin=M(0,0,0,7);detail.Children.Add(card);
+        if(i.routes.Length>1){var label=T("路线 "+(k+1).ToString("00"),11,Gold,true);label.Margin=M(4,1,0,3);lines.Children.Add(label);}
+        foreach(var p in r.ingredients){
+            var dest=index[p.id];var grid=G(null,new[]{37.0,-1,24,67});
+            var icon=Pic(p.id,31,23);icon.HorizontalAlignment=HorizontalAlignment.Left;At(grid,icon);
+            var name=Wrap(dest.name+"  ›",13,Teal);name.FontWeight=FontWeights.SemiBold;name.LineHeight=19;At(grid,name,0,1);
+            var qty=T("×"+p.qty,12,Muted);qty.HorizontalAlignment=HorizontalAlignment.Right;At(grid,qty,0,2);
+            var value=T(N(p.cost*p.qty)+" 金",12,White);value.HorizontalAlignment=HorizontalAlignment.Right;At(grid,value,0,3);
+            var b=Btn("",()=>DetailJump(dest),"查看"+dest.name+"详情");b.Content=grid;b.Tag=dest;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.Background=Brushes.Transparent;
+            b.BorderBrush=Brushes.Transparent;b.Padding=M(3,4,3,4);b.ToolTip=dest.name+"  ·  "+N(p.cost)+" 金/件\n"+dest.intro+"\n点击查看合成去向";
+            AutomationProperties.SetHelpText(b,dest.name+"，"+p.qty+" 件，查看合成去向");lines.Children.Add(b);
+        }
+        var rule=B(null,"#2C3943");rule.Height=1;rule.Margin=M(3,4,3,5);lines.Children.Add(rule);
+        var end=G(null,new[]{-1.0,110});end.Margin=M(4,0,4,2);
+        var charge=Wrap(r.scroll==0?"无需卷轴":(i.name=="魔鬼意志"||i.name=="冥灵书"?"专用卷轴  ":"卷轴  ")+N(r.scroll)+" 金",12,Muted);At(end,charge);
+        var total=T("合计  "+N(r.total)+" 金",13,Gold,true);total.HorizontalAlignment=HorizontalAlignment.Right;At(end,total,0,1);lines.Children.Add(end);
+    }
+    void About(){
+        var w=new Window{Title="资料说明",Owner=this,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+          Width=495,Height=Math.Min(590,SystemParameters.WorkArea.Height*.9),Background=C(Panel),FontFamily=FontFamily,MinWidth=375,MinHeight=320};
+        w.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
+        var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册",22,White,true));
+        var a=T("离线版 1.0    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
+        p.Children.Add(Section("收集进度与截图识别"));
+        p.Children.Add(Wrap("悬停游戏成就旁的提示图标，截取完整弹窗。按 Ctrl+V 粘贴，或选择图片文件。识别后先核对，再补勾或同步当前类别。可用 Ctrl+Z 撤销。英雄通关进度与物品收集独立记录。",13));
+        p.Children.Add(Section("强化百科"));
+        p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
+        p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 184 件。纪念品强化需配合相应纪念品使用。",13));
+        p.Children.Add(Wrap("普通至传说列出客户端配置的变化量。远古可以通过升阶等途径获得。额外技能等级依据同类强化的回放结算，其余标有 ≈ 的数值按传说与稀有的差值再递增一档，仅供参考。强化增幅等局内效果另计。",13));
+        p.Children.Add(Chip("技能强化配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota_addons/dark_carnival/scripts/npc/npc_items_affixes.txt")));
+        p.Children.Add(Chip("纪念品强化配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota_addons/dark_carnival/scripts/npc/npc_items_souvenir_affixes.txt")));
+        p.Children.Add(Section("收集进度"));
+        p.Children.Add(Wrap("「批量反选」会交换左侧筛选结果的勾选状态。先查看将勾选和取消的数量，再点「确认反选」。Esc 取消，确认后可一次撤销。",13));
+        p.Children.Add(Wrap("领到纪念品并击败首个首领后再勾选。古董成就只需打造 26 件指定古董中的 22 件，臂甲也计入。全部图鉴可继续记录全部 31 件古董。",13));
+        p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件的英雄按最终古董的合成路线推算。",13));
+        p.Children.Add(Wrap("手动记录会保存在本机当前 Windows 用户的 %LOCALAPPDATA%\\MidwayAtlas\\collection.json。不会同步 Steam 账号。",13));
+        p.Children.Add(Chip("游戏成就配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489")));
+        p.Children.Add(Section("Build 7034 更新"));
+        p.Children.Add(Wrap("朗戈的补充池移除巫毒法杖，玛尔斯的补充池移除青蛙铃铛。凯的回音重斩攻击次数转入共鸣打刀强化。其余强化、纪念品与散慧对剑的说明也已更新。",13));
+        p.Children.Add(Section("Build 7031 更新"));
+        p.Children.Add(Wrap("琼英碧灵的专属纪念品「神枪手燧发枪」触发时，伤害系数由弹无虚发的 25% 提高至 50%。与 Build 7029 相比，英雄候选池、开局筛选及装备配方均未变化。",13));
+        SouvenirNotes(p);
+        p.Children.Add(Section("此前的装备池调整"));
+        foreach(var s in new[]{"贝格至友的普通池移除辉耀，古董池增加朱红长袍。","破晓辰星和矮人直升机的普通池将黯灭换为金箍棒，古董池增加守卫之眼。","巨魔战将、熊战士和剧毒术士的普通池移除猎鹰战刃，古董池增加亲王短刀。","与 Build 7022 相比，古董配方及卷轴费未变。辉耀、黯灭和猎鹰战刃仍可从相关古董的散件列表打开。","亲王短刀、锻星炉、陨星锤、缚灵索和阿托斯之棍的强化配置也有调整。手册列出未强化时的属性。"}){
+            var t=Wrap(s,13);t.Margin=M(0,0,0,6);p.Children.Add(t);
+        }
+        p.Children.Add(Section("查询与计价"));
+        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格按基础状态展示，实际数值可能随局内强化和折扣改变。配方合计按这一层的材料标价和卷轴费计算。","本工具离线运行，不读取游戏进程。Dota 2 名称与图像归 Valve 所有。"}){
+            var t=Wrap(s,13);t.Margin=M(0,0,0,7);p.Children.Add(t);
+        }
+        string prefix="https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/";
+        var links=new WrapPanel();links.Children.Add(Chip("英雄装备池 ↗",()=>OpenLink(prefix+"dota/pak01_dir/scripts/dark_carnival_game_mode_item_pool.vdata")));
+        links.Children.Add(Chip("活动配方 ↗",()=>OpenLink(prefix+"dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt")));
+        links.Children.Add(Chip("基础物品 ↗",()=>OpenLink(prefix+"dota/pak01_dir/scripts/npc/items.txt")));p.Children.Add(links);
+        var ok=Btn("关闭",()=>w.Close());ok.Margin=M(0,10,0,0);ok.HorizontalAlignment=HorizontalAlignment.Right;ok.IsCancel=true;p.Children.Add(ok);
+        w.Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};w.ShowDialog();
+    }
+}
+}

@@ -1,0 +1,7 @@
+/bin/
+/qa/
+.vs/
+*.user
+*.suo
+*.pdb
+collection.json*

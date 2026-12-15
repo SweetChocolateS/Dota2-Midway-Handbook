@@ -1,0 +1,198 @@
+{
+  "steam.inf": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/steam.inf",
+    "sha256": "4777daf66c9af570789541606ce5c8c260fb86cef13900282d12a1f787ccd0c4"
+  },
+  "dark_carnival_game_mode_item_pool.vdata": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/dark_carnival_game_mode_item_pool.vdata",
+    "sha256": "c3a7211f6191401093f06a28d3f9f5179b053ce9f5c7e48c7ff29e5094cdd0d9"
+  },
+  "npc_items_custom.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt",
+    "sha256": "fa09ae4a5a47c8d0816ef20b98f1d52351da21e35a4b1be5f979b4062a53b553"
+  },
+  "items.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/items.txt",
+    "sha256": "22f9bf224ef0ac556925daa7127108f606e50a7b47ba7dc46ed730250f751111"
+  },
+  "dark_carnival_game_mode.vdata": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/dark_carnival_game_mode.vdata",
+    "sha256": "c99c87acbddbc38084b0c32b81267d3e996a008268700c26fa852eec6482e13f"
+  },
+  "npc_items_levels_override.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_items_levels_override.txt",
+    "sha256": "e32139b7c20e1bc5c4a7e2e8790d2d17ee8b464e108fd890cf74db3599139acd"
+  },
+  "abilities_english.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/resource/localization/abilities_english.txt",
+    "sha256": "1c06bfb003eec53a42f88df88fd98462f823dcad64ede0c68a12964704698725"
+  },
+  "dark_carnival_game_mode_english.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/resource/localization/dark_carnival_game_mode_english.txt",
+    "sha256": "4ec7beb3f4522fb8d6ab940760f8e3e42206593e5e957f3e615967b114f6c5aa"
+  },
+  "valve-patches.json": {
+    "url": "https://www.dota2.com/datafeed/patchnoteslist?language=english",
+    "sha256": "5e330517771f89b44c080e643bc9ea1bcd515053dbbe2a243d47f559e4de4218"
+  },
+  "npc_items_relics.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_items_relics.txt",
+    "sha256": "1bf7fd03e5e73d265b904f03d54a4a1bf09fdc82aae84b9a9610724732fe19d1"
+  },
+  "CDOTADarkCarnivalHeroItemPoolDefinition.h": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/DumpSource2/schemas/client/CDOTADarkCarnivalHeroItemPoolDefinition.h",
+    "sha256": "b91f89cf65925ed4dae0e987e7424ed10ab88ba12111a7cdb9cc18d052b7ae2f"
+  },
+  "convars.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/DumpSource2/convars.txt",
+    "sha256": "c6e5c4b85f267478396dabab64a515265622f3858ad50d9c7b6be2900fe3b459"
+  },
+  "hero-definitions/npc_dota_hero_arc_warden.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_arc_warden.txt",
+    "sha256": "38828eeea5279dfaba1b08128a7dcd8d440996e7988ba2243f9831414485ab49"
+  },
+  "hero-definitions/npc_dota_hero_axe.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_axe.txt",
+    "sha256": "95bd5b888968f77db4fe442eee7d01666bdca0ed6c9f3a59b52a55498e8e0b89"
+  },
+  "hero-definitions/npc_dota_hero_bex.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_bex.txt",
+    "sha256": "e8a9d0a9641c78106386531c6551d8bb3bd82cd48b546378a4c0e70b9cf6ff72"
+  },
+  "hero-definitions/npc_dota_hero_crystal_maiden.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_crystal_maiden.txt",
+    "sha256": "4b23b7d494457157c59d5e26c6a3e5519f4bf31cb4b5312edf74c7887762beb3"
+  },
+  "hero-definitions/npc_dota_hero_dark_seer.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_dark_seer.txt",
+    "sha256": "fade8cad022c20027a4046f7c339a8f95dc8f2f0d59f6a791c1e3c7141a246a6"
+  },
+  "hero-definitions/npc_dota_hero_dawnbreaker.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_dawnbreaker.txt",
+    "sha256": "f32f5c6c2830746917e964b59a274c6582eb08705fffe609b9b7aa395e39143b"
+  },
+  "hero-definitions/npc_dota_hero_dazzle.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_dazzle.txt",
+    "sha256": "e8dd2c8c0844f3d8257296dbc243b2069c0560001fc427ddfab486c76170285f"
+  },
+  "hero-definitions/npc_dota_hero_gyrocopter.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_gyrocopter.txt",
+    "sha256": "2cc53e283b35aec4d411b2736d358f3c5db46a958890697975c0c8b6a5d136eb"
+  },
+  "hero-definitions/npc_dota_hero_hoodwink.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_hoodwink.txt",
+    "sha256": "7e39dab17f25d3ab87f9e3a3466e2f10082ae52bc2d62770c50d6f6775bd9aee"
+  },
+  "hero-definitions/npc_dota_hero_invoker.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_invoker.txt",
+    "sha256": "c8a532fac860d37bc520cc4571f4f6c23acbfd6aee9c137e443bdc343ead21ed"
+  },
+  "hero-definitions/npc_dota_hero_keeper_of_the_light.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_keeper_of_the_light.txt",
+    "sha256": "e4e89a63ad1a5cf76b558aef688c46db2153196bbc85f80e3b1e9d30cdd86fd7"
+  },
+  "hero-definitions/npc_dota_hero_kez.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_kez.txt",
+    "sha256": "34946ab34c6d97d4c43ef8127be7ea7ae56a969b382cb9de2177ec3dc3e10ffa"
+  },
+  "hero-definitions/npc_dota_hero_kunkka.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_kunkka.txt",
+    "sha256": "d1c1fb4f9223117b645fc3bbe9386b9df0248ff5c456c2fea5640e39be9b4e64"
+  },
+  "hero-definitions/npc_dota_hero_largo.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_largo.txt",
+    "sha256": "38e35b5a83822eaa46379936a200e63b3fa6abcf6918583c1309171ce473189a"
+  },
+  "hero-definitions/npc_dota_hero_legion_commander.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_legion_commander.txt",
+    "sha256": "b4fd9f4cddfaeb067c1eeaf51973fc7412de1d73c67e1a41e6205f7e23f03db3"
+  },
+  "hero-definitions/npc_dota_hero_lina.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_lina.txt",
+    "sha256": "c5468293181534f62738b1760fd97a77bd8cbf9cc46f86e9b8c2675faae522a2"
+  },
+  "hero-definitions/npc_dota_hero_marci.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_marci.txt",
+    "sha256": "5a3650f7ad161c7a145c92bec89ae8568982de31da88941d9fa6ee10039e6e2a"
+  },
+  "hero-definitions/npc_dota_hero_mars.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_mars.txt",
+    "sha256": "82eb03f1753f5193017c9742cc0098e2b1d5c8da8686c6cbcc3155ffe18bdfc1"
+  },
+  "hero-definitions/npc_dota_hero_mirana.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_mirana.txt",
+    "sha256": "48b6c8dd887e6ebaf93f2aa2eb2731cc45955c23dea900938d2e1ef23f155ff3"
+  },
+  "hero-definitions/npc_dota_hero_muerta.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_muerta.txt",
+    "sha256": "c9701d2dc2268641b969d31b6ddbe6109f23fe242228ea58c861861869feffee"
+  },
+  "hero-definitions/npc_dota_hero_oracle.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_oracle.txt",
+    "sha256": "b4c9d65b8a7c7e8c4675f1ff5dbc88e245f2ef34454cd9fd3fe9257f082faa29"
+  },
+  "hero-definitions/npc_dota_hero_shredder.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_shredder.txt",
+    "sha256": "23d65bd98fbb2c18cd8684f28c725350e9aad61e857fd96abcb038c29651aac4"
+  },
+  "hero-definitions/npc_dota_hero_snapfire.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_snapfire.txt",
+    "sha256": "3f34c09d4a8f8a0edbd177778fcbb4ca30c90d976aed2e56d645d7f935acaa58"
+  },
+  "hero-definitions/npc_dota_hero_sniper.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_sniper.txt",
+    "sha256": "ccfe97ef5385630ffb3fa17d64bf62ddc3868b66ddfeb0cd50d724be922aac56"
+  },
+  "hero-definitions/npc_dota_hero_spirit_breaker.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_spirit_breaker.txt",
+    "sha256": "26f9797f453dae8b7a4a169ec997e88db95e0aee5724598b3bb740709da90568"
+  },
+  "hero-definitions/npc_dota_hero_techies.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_techies.txt",
+    "sha256": "3967fc0a9f83fc938e5f3121c4799c64a9f430dc5445121296d0c3dcefdd2a01"
+  },
+  "hero-definitions/npc_dota_hero_troll_warlord.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_troll_warlord.txt",
+    "sha256": "6bd22167e12b3d6ef6883c42833b047ac6c28974d1dee24529408547cc0bfeea"
+  },
+  "hero-definitions/npc_dota_hero_ursa.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_ursa.txt",
+    "sha256": "076752a0e9b8afe5dfdba5929a37154bdb53ee6e8017a0de930c5087d7e1eb38"
+  },
+  "hero-definitions/npc_dota_hero_venomancer.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_venomancer.txt",
+    "sha256": "88a646b657d7664aff04d0ffaf38b2ae2d294eb578263fe5b4111c131a1454cd"
+  },
+  "hero-definitions/npc_dota_hero_void_spirit.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_void_spirit.txt",
+    "sha256": "e37324b949e405c72bfc3785ea0886788c1d6cd7acd57c0ef74d88ce5aca08cc"
+  },
+  "hero-definitions/npc_dota_hero_windrunner.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/npc/heroes/npc_dota_hero_windrunner.txt",
+    "sha256": "e1ead454c615fffc23d1213203f3d49ad2665c4b5118bebe5d8606efd5020f2a"
+  },
+  "addon_english.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/resource/addon_english.txt",
+    "sha256": "b9ac621a728542237283ee9b8a1da5cac9e3467a3decaee463cf366ea6d9bfc7"
+  },
+  "achievements.vdata": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489",
+    "sha256": "e379e5955ffa982916d001b897a0f2662ebaf0fc6e938c96ecd05fff9e9efa34"
+  },
+  "npc_items_affixes.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_items_affixes.txt",
+    "sha256": "b1e33a2032b2a8451f6382cf11485b197e00b767f08304dece7ba4cf3af0ccc1"
+  },
+  "npc_items_souvenir_affixes.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_items_souvenir_affixes.txt",
+    "sha256": "25cde3598aad80dfea0732685ed13ab8fb3a60db2286f144e48e3bb86747a516"
+  },
+  "npc_abilities_custom.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_abilities_custom.txt",
+    "sha256": "7965bebd91b34ef7ec9c02819966dd982cd56255c8277244b7951b2ecfa40cbb"
+  },
+  "npc_abilities_override.txt": {
+    "url": "https://github.com/SteamTracking/GameTracking-Dota2/blob/515b8c96e5fa643afa442ce969f49e7e892f7a8e/game/dota_addons/dark_carnival/scripts/npc/npc_abilities_override.txt",
+    "sha256": "16cec89a608981f160dff22a3a889373dc5ed8963e66d935bbcf4f7b6d33f566"
+  }
+}
