@@ -150,9 +150,9 @@ public partial class Atlas {
           Width=495,Height=Math.Min(590,SystemParameters.WorkArea.Height*.9),Background=C(Panel),FontFamily=FontFamily,MinWidth=375,MinHeight=320};
         w.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
         var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册",22,White,true));
-        var a=T("离线版 1.0    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
+        var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
         p.Children.Add(Section("收集进度与截图识别"));
-        p.Children.Add(Wrap("悬停游戏成就旁的提示图标，截取完整弹窗。按 Ctrl+V 粘贴，或选择图片文件。识别后先核对，再补勾或同步当前类别。可用 Ctrl+Z 撤销。英雄通关进度与物品收集独立记录。",13));
+        p.Children.Add(Wrap("请截全彩色和灰色图标，可省去标题和外框。英雄末行 1 个，古董每行 13 个，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("强化百科"));
         p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
         p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 184 件。纪念品强化需配合相应纪念品使用。",13));
@@ -165,6 +165,8 @@ public partial class Atlas {
         p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件的英雄按最终古董的合成路线推算。",13));
         p.Children.Add(Wrap("手动记录会保存在本机当前 Windows 用户的 %LOCALAPPDATA%\\MidwayAtlas\\collection.json。不会同步 Steam 账号。",13));
         p.Children.Add(Chip("游戏成就配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489")));
+        p.Children.Add(Section("Build 7035 更新"));
+        p.Children.Add(Wrap("琼英碧灵的「神枪手燧发枪」冷却时间从 4 秒缩短至 2 秒，伤害仍为「弹无虚发」的 50%。「凤凰余烬」在物品被禁用时也能触发。",13));
         p.Children.Add(Section("Build 7034 更新"));
         p.Children.Add(Wrap("朗戈的补充池移除巫毒法杖，玛尔斯的补充池移除青蛙铃铛。凯的回音重斩攻击次数转入共鸣打刀强化。其余强化、纪念品与散慧对剑的说明也已更新。",13));
         p.Children.Add(Section("Build 7031 更新"));

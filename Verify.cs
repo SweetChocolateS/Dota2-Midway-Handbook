@@ -77,7 +77,15 @@ public partial class Atlas {
         souvenirSearch.Clear();Press(tiles[souvenirIndex["item_dark_carnival_relic_deadeye_flintlocks"]]);
         Snap(dir,"muerta.png",1240,760);
         Check(Tree(detail).OfType<TextBlock>().Any(t=>t.Text==selectedSouvenir.intro),"新版说明已显示");
-        Passed("琼英碧灵的神枪手燧发枪在开局池中，界面显示 50% 的弹无虚发伤害。");
+        Check(selectedSouvenir.intro.Contains("冷却 2 秒"),"神枪手燧发枪冷却时间");
+        Passed("神枪手燧发枪在琼英碧灵的开局池中，详情显示 50% 伤害和 2 秒冷却。");
+        souvenirSearch.Text="凤凰余烬";
+        Check(tiles.Count==1 && selectedSouvenir==souvenirIndex["item_dark_carnival_relic_supernova"],"凤凰余烬搜索");
+        Snap(dir,"phoenix-ash.png",1240,760);
+        Check(selectedSouvenir.intro.Contains("即使物品被禁用，也会") &&
+            Tree(detail).OfType<TextBlock>().Any(t=>t.Text==selectedSouvenir.intro),"凤凰余烬触发说明");
+        Passed("凤凰余烬的详情已说明物品被禁用时也能触发。");
+        souvenirSearch.Clear();
         query.Text="天穹守望者";souvenirSearch.Text="独轮车";Check(tiles.Count==0,"天穹守望者无独轮车");
         query.Text="找不到的英雄";Check(!souvenirView&&hero==null,"纪念品搜索空英雄");
         query.Text="水晶室女";Check(souvenirView && tiles.Count==32,"空结果恢复");
@@ -86,7 +94,7 @@ public partial class Atlas {
         Passed("逐位检查纪念品池及只看开局，验证切换英雄、头像跳转、名称搜索、空结果恢复与切回装备池。");
     }
     void ValidateData(){
-        Check(db.build==7034 && db.heroes.Length==31,"预期的客户端与英雄数");
+        Check(AppVersion=="1.0.2" && db.build==7035 && db.heroes.Length==31,"预期的客户端与英雄数");
         Check(db.heroes.Sum(h=>h.antiques.Length)==395 && db.heroes.Sum(h=>h.gear.Length)==469,"装备池");
         Check(db.items.Length==182 && db.items.Sum(i=>i.routes.Length)==130,"物品总数和配方路线数");
         Check(db.items.Where(i=>i.kind=="antique"||i.kind=="relicPart").Sum(i=>i.routes.Length)==38,"古董配方");
@@ -107,7 +115,7 @@ public partial class Atlas {
             if(h.id=="gyrocopter"||h.id=="dawnbreaker")Check(!h.Has("item_desolator")&&h.Has("item_monkey_king_bar")&&h.Has("item_watchers_gaze"),"黯灭、金箍棒与守卫之眼变更");
             if(new[]{"troll_warlord","ursa","venomancer"}.Contains(h.id))Check(!h.Has("item_falcon_blade")&&h.Has("item_dc_princes_knife"),"亲王短刀变更");
         }
-        Passed("Build 7034 的 31 位英雄、395 条古董候选及 469 条普通成装候选，六位英雄的改动已核对。");
+        Passed("v"+AppVersion+" / Build "+db.build+" 的 31 位英雄、395 条古董候选及 469 条普通成装候选均已核对。");
         Passed("182 件装备与散件均有介绍和图标，130 条路线的材料、数量、合计与反向关系一致。");
     }
     void Verify(string dir){

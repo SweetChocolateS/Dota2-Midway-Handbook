@@ -179,12 +179,12 @@ public partial class Atlas {
         scanPaste.IsEnabled=scanFile.IsEnabled=true;
         scanTitle.Text="识别成就截图";scanLabel.Text="英雄通关   /   古董   /   纪念品";
         scanEmpty.Visibility=Visibility.Visible;
-        scanHelp.Text="悬停游戏成就旁的 ⓘ，用 Win + Shift + S 截图。纪念品只需截全图标，英雄和古董请保留浮窗四边。";
+        scanHelp.Text="用 Win + Shift + S 截全彩色和灰色图标，可省去标题和外框。";
         scanStatus.Text="如何识别还差哪些？";scanItems.Children.Clear();
         foreach(var t in scanFilters)t.Visibility=Visibility.Collapsed;
         var guide=new[]{
-            new[]{"01    英雄通关","截取木偶王或更高难度的全英雄通关成就。彩色头像代表已通关，灰色头像代表未通关。"},
-            new[]{"02    打造古董","识别彩色古董图标，再从 26 件候选里找出其余物品。达到 22 件即可完成成就。"},
+            new[]{"01    英雄通关","木偶王或更高难度。前两行各 15 位，第三行还有 1 位。彩色头像表示已通关。"},
+            new[]{"02    打造古董","共 2 行，每行 13 格。请保留灰色占位。26 件中打造任意 22 件即可达标。"},
             new[]{"03    收集纪念品","截全 16 行图标，含最后一行的 4 个。可裁掉标题和外框。共用图标的项目会提示复核。"}
         };
         foreach(var part in guide){

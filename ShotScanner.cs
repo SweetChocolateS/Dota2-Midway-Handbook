@@ -34,7 +34,7 @@ internal sealed class ShotScanner {
         }
     }
     static void CheckSize(BitmapSource source){
-        if(source.PixelWidth<220||source.PixelHeight<38)throw new InvalidDataException("图片太小，请保留完整的成就图标区域。");
+        if(source.PixelWidth<220||source.PixelHeight<26)throw new InvalidDataException("图片太小，请保留完整的成就图标区域。");
         if(source.PixelWidth>14000||source.PixelHeight>14000||(long)source.PixelWidth*source.PixelHeight>48000000)
             throw new InvalidDataException("图片分辨率过高，请裁出成就浮窗再导入。");
     }
@@ -65,6 +65,12 @@ internal sealed class ShotScanner {
             }
             return P[i+1]>=22&&P[i+1]<=38&&P[i+2]>=16&&P[i+2]<=33&&P[i]>=24&&P[i]<=42 &&
                    P[i+1]-P[i+2]>=0 && P[i]-P[i+1]>=-2;
+        }
+        // Relative to the tooltip background RGB(25,30,33). Dark silhouettes
+        // matter as much as highlights for the short grids.
+        public int Signal(int pos,bool compact){
+            int peak=Math.Max(P[pos],Math.Max(P[pos+1],P[pos+2]));
+            return compact?Math.Min(60,Math.Abs(peak-33)):Math.Max(0,Math.Min(70,peak-42));
         }
         public double Chroma(double cx,double cy,double radius){
             int n=0, sum=0;
@@ -97,17 +103,14 @@ internal sealed class ShotScanner {
         public double First,Pitch,Score;
         public int Start,End;
     }
-    static double[] Profile(Frame a,bool horizontal,int start,int end){
+    static double[] Profile(Frame a,bool horizontal,int start,int end,bool compact=false){
         int length=horizontal?a.W:a.H;
         var v=new double[length+1];
         int y0=horizontal?start:0,y1=horizontal?end:a.H;
         int x0=horizontal?0:start,x1=horizontal?a.W:end;
         for(int y=y0;y<y1;y++){
             int pos=4*(y*a.W+x0);
-            for(int x=x0;x<x1;x++,pos+=4){
-                int peak=Math.Max(a.P[pos],Math.Max(a.P[pos+1],a.P[pos+2]));
-                v[(horizontal?x:y)+1]+=Math.Max(0,Math.Min(70,peak-42));
-            }
+            for(int x=x0;x<x1;x++,pos+=4)v[(horizontal?x:y)+1]+=a.Signal(pos,compact);
         }
         double sum=0;
         for(int i=1;i<=length;i++){sum+=v[i];v[i]=sum/(end-start);}
@@ -119,9 +122,28 @@ internal sealed class ShotScanner {
         if(i>=profile.Length-1)return profile[profile.Length-1];
         return profile[i]+(at-i)*(profile[i+1]-profile[i]);
     }
-    static Axis FitAxis(double[] profile,int count,int full,double low,double high){
+    // The title above a two-row grid can look like a bright third row.
+    // Measure each line inside the columns relative to their vertical gutters
+    // so text and uniform header backgrounds do not become candidates.
+    static double[] RowProfile(Frame a,Axis x,int cols){
+        var rows=new double[a.H+1];
+        int inner=Math.Max(1,(int)(x.Pitch*.28));
+        for(int y=0;y<a.H;y++){
+            double face=0,gap=0;
+            for(int i=0;i<cols;i++){
+                double center=x.First+i*x.Pitch;
+                int start=y*a.W+(int)Math.Round(center);
+                for(int u=-inner;u<inner;u++)face+=a.Signal(4*(start+u),true);
+                if(i<cols-1)gap+=a.Signal(4*(y*a.W+(int)(center+.5*x.Pitch)),true);
+            }
+            rows[y+1]=rows[y]+Math.Max(0,face/(2*inner*cols)-gap/(cols-1));
+        }
+        return rows;
+    }
+    static Axis FitAxis(double[] profile,int count,int full,double low,double high,bool compact=false){
         int size=profile.Length-1;
         var fit=new Axis();
+        double faceRadius=compact?.28:.21, gapRadius=compact?.05:.13;
         // Coarse alignment followed by subpixel refinement to avoid accumulating
         // even a fraction of a pixel per column on resized or compressed snips.
         for(int pass=0;pass<2;pass++){
@@ -135,10 +157,10 @@ internal sealed class ShotScanner {
                     double face=0,gap=0;
                     for(int i=0;i<full;i++){
                         double center=x+i*pitch;
-                        face+=Integral(profile,center+.21*pitch)-Integral(profile,center-.21*pitch);
-                        if(i<full-1)gap+=Integral(profile,center+.63*pitch)-Integral(profile,center+.37*pitch);
+                        face+=Integral(profile,center+faceRadius*pitch)-Integral(profile,center-faceRadius*pitch);
+                        if(i<full-1)gap+=Integral(profile,center+(.5+gapRadius)*pitch)-Integral(profile,center+(.5-gapRadius)*pitch);
                     }
-                    double score=(face/(.42*full)-gap/(.26*(full-1)))/pitch;
+                    double score=(face/(2*faceRadius*full)-gap/(2*gapRadius*(full-1)))/pitch;
                     if(score>fit.Score){fit.Score=score;fit.First=x;fit.Pitch=pitch;}
                 }
             }
@@ -148,20 +170,30 @@ internal sealed class ShotScanner {
         fit.End=Math.Min(size,(int)Math.Ceiling(fit.First+(count-1+.49)*fit.Pitch));
         return fit;
     }
-    static Box RelicGrid(Frame a){
-        double upper=Math.Min(196,Math.Min(a.W/11.56,a.H/15.56));
-        if(upper<16||a.W>upper*52||a.H>upper*52)return null;
-        var x=FitAxis(Profile(a,true,0,a.H),12,12,Math.Max(15,upper*.58),upper);
+    // Both short grids have two full rows. Reserve the final hero's row without
+    // treating its fourteen empty spaces as part of the spacing signal.
+    static Box IconGrid(Frame a,int kind){
+        bool compact=kind!=Relics,hero=kind==Heroes;
+        int cols=Columns(kind),rows=hero?3:compact?2:16;
+        double ratio=kind==Antiques?31.0/41:1;
+        double upper=Math.Min(196,Math.Min(a.W/(cols-.44),a.H/((rows-.44)*ratio)));
+        if(upper<16||a.W>upper*52||a.H>upper*(compact?12:52))return null;
+        var x=FitAxis(Profile(a,true,0,a.H,compact),cols,cols,Math.Max(15,upper*.58),upper,compact);
         if(x==null)return null;
-        // The last row has four icons. Reserve space for it but only use full
-        // rows to estimate pitch. TryGrid still verifies every individual slot.
-        var y=FitAxis(Profile(a,false,x.Start,x.End),16,15,x.Pitch*.94,x.Pitch*1.06);
+        double pitch=x.Pitch*ratio;
+        // A single gap between rows locates their midpoint, but cannot
+        // estimate scale as accurately as the twelve or fourteen column gaps.
+        var y=compact?FitAxis(RowProfile(a,x,cols),rows,2,pitch,pitch,true)
+                     :FitAxis(Profile(a,false,x.Start,x.End),rows,15,pitch*.94,pitch*1.06);
         if(y==null)return null;
-        x=FitAxis(Profile(a,true,y.Start,y.End),12,12,y.Pitch*.94,y.Pitch*1.06);
+        int end=hero?Math.Min(a.H,(int)Math.Ceiling(y.First+1.5*y.Pitch)):y.End;
+        pitch=y.Pitch/ratio;
+        x=FitAxis(Profile(a,true,y.Start,end,compact),cols,cols,pitch*.94,pitch*1.06,compact);
         if(x==null)return null;
-        return new Box{Kind=Relics,Horizontal=x,Vertical=y,Left=x.Start,Top=y.Start,
+        return new Box{Kind=kind,Horizontal=x,Vertical=y,Left=x.Start,Top=y.Start,
             Width=x.End-x.Start,Height=y.End-y.Start};
     }
+    static int Columns(int kind){return kind==Heroes?15:kind==Antiques?13:12;}
     static IEnumerable<Box> Panels(Frame a){
         var options=new List<Box>();
         for(int y=0;y<a.H-30;y++){
@@ -296,23 +328,25 @@ internal sealed class ShotScanner {
                 Result r=TryGrid(a,panel);
                 if(r==null)continue;
                 if(best==null||r.Unresolved<best.Unresolved||(r.Unresolved==best.Unresolved&&r.Average>best.Average))best=r;
-                if(best.Unresolved==0&&best.Average>.87)return best;
+                if(best.Unresolved==0&&best.Average>(best.Kind==Relics?.87:.94))return best;
             }
         }
-        var grid=RelicGrid(a);
-        if(grid!=null){
+        foreach(int kind in new[]{Relics,Antiques,Heroes}){
+            var grid=IconGrid(a,kind);
+            if(grid==null)continue;
             var r=TryGrid(a,grid);
             if(r!=null&&r.Unresolved==0&&(best==null||best.Unresolved!=0||r.Average>best.Average))best=r;
+            if(best!=null&&best.Unresolved==0&&best.Average>.94)return best;
         }
         if(best!=null&&best.Unresolved==0)return best;
-        throw new InvalidDataException("未能核对全部图标。请截全彩色和灰色图标，纪念品第 16 行的 4 个图标也要保留。");
+        throw new InvalidDataException("未能核对全部图标。请保留彩色和灰色图标，截全首尾列和最后一行。");
     }
     Result TryGrid(Frame a,Box panel){
         int kind=panel.Kind;
         bool hero=kind==Heroes,relic=kind==Relics;
         string[] keys=hero?catalog.heroes.Select(h=>"map."+h.id).ToArray():relic?
             catalog.souvenirs.Select(item=>item.id).OrderBy(id=>id.ToUpperInvariant(),StringComparer.Ordinal).ToArray():catalog.achievementAntiques;
-        int n=keys.Length,columns=hero?15:relic?12:13;
+        int n=keys.Length,columns=Columns(kind);
         var patch=new Patch(kind);
         var regular=new float[n][];var gray=new float[n][];
         for(int i=0;i<n;i++){
@@ -335,19 +369,29 @@ internal sealed class ShotScanner {
             startX=panel.Horizontal.First;startY=panel.Vertical.First;
             s=panel.Horizontal.Pitch/px;yScale=panel.Vertical.Pitch/py;
         }
+        double sampleHeight=(relic?s:yScale)*height;
+        float[] placeholder=null;
         for(int i=0;i<n;i++){
             double x=startX+s*px*(i%columns),y=startY+yScale*py*(i/columns);
-            if(y+height*s*.40>a.H||x+width*s*.40>a.W)return null;
+            if(y+sampleHeight*.40>a.H||x+width*s*.40>a.W)return null;
+            if(!relic&&(x<width*s*.40||y<height*yScale*.40))return null;
             double color=a.Chroma(x,y,s*(hero?14:11));
             bool done=color>10;
             if(done){if(i!=colored)return null;colored++;}
-            if(!hero&&!relic&&!done)continue;
+            if(kind==Antiques&&!done){
+                // Every gray slot must contain the same visible placeholder. A
+                // blank crop or missing last row must not clear saved progress.
+                var cell=Feature(a,patch,x,y,s*width,sampleHeight,1,2);
+                if(placeholder==null)placeholder=cell;
+                if(Correlate(placeholder,cell)<.72)return null;
+                continue;
+            }
             if(color>5&&color<16)ambiguous.Add(i);
             float[][] reference=done||hero?regular:gray;
             int radius=hero||relic?2:1;
             double gap=Math.Max(relic&&s<.7?1.05:.65,s*(hero?1:1.35));
             for(int v=-radius;v<=radius;v++)for(int u=-radius;u<=radius;u++){
-                float[] f=Feature(a,patch,x+u*gap,y+v*gap,s*width,s*height,hero||!done?1:0,2);
+                float[] f=Feature(a,patch,x+u*gap,y+v*gap,s*width,sampleHeight,hero||!done?1:0,2);
                 for(int j=0;j<n;j++){
                     double c=Correlate(f,reference[j]);if(c>confidence[k,j])confidence[k,j]=c;
                 }
@@ -355,14 +399,7 @@ internal sealed class ShotScanner {
             k++;
         }
         if(k==0){
-            // A new account shows a grid of the same empty anvil, with no colored template to match.
-            float[] first=null;
-            for(int i=0;i<n;i++){
-                double x=panel.Left+s*(sx+px*(i%columns)),y=panel.Top+yScale*(sy+py*(i/columns));
-                var cell=Feature(a,patch,x,y,s*width,s*height,1,2);
-                if(first==null)first=cell;
-                if(Correlate(first,cell)<.72)return null;
-            }
+            // The all-gray antique case has no colored templates to assign.
             return new Result{Kind=kind,Candidates=keys,Colored=0,Average=1,X=panel.Left,Y=panel.Top,W=panel.Width,H=panel.Height};
         }
         int[] match=BestAssignments(confidence,k,n);

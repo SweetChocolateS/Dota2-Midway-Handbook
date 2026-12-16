@@ -6,7 +6,34 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace MidwayAtlas {
 public partial class Atlas {
+    // Exercise the real matcher without storing a player's progress screenshots.
+    // Both fixtures start at the first icon and end at the last occupied row.
+    void VerifyBorderlessGrid(ShotScanner engine,int kind,string[] keys,int cols,int w,int h,int dx,int dy){
+        int rows=(keys.Length+cols-1)/cols;
+        int width=(cols-1)*dx+w,height=(rows-1)*dy+h;
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()){
+            dc.DrawRectangle(C("#191E21"),null,new System.Windows.Rect(0,0,width,height));
+            for(int i=0;i<keys.Length;i++)
+                dc.DrawImage(Picture(keys[i]),new System.Windows.Rect((i%cols)*dx,(i/cols)*dy,w,h));
+        }
+        var shot=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        shot.Render(visual);shot.Freeze();
+        var r=engine.Scan(shot);
+        Check(r.Kind==kind && r.Found.SetEquals(keys) && r.Unresolved==0,"无边框图标识别 "+kind);
+        bool refused=false;
+        try{engine.Scan(new CroppedBitmap(shot,new System.Windows.Int32Rect(0,0,width,height-dy)));}
+        catch(InvalidDataException){refused=true;}
+        Check(refused,"缺少末行时拒绝导入 "+kind);
+    }
+    void VerifyIconGrids(){
+        var engine=new ShotScanner(db,Picture);
+        VerifyBorderlessGrid(engine,ShotScanner.Antiques,db.achievementAntiques,13,37,27,41,31);
+        VerifyBorderlessGrid(engine,ShotScanner.Heroes,db.heroes.Select(h=>"map."+h.id).ToArray(),15,32,32,37,37);
+        Passed("无边框古董与英雄截图均可识别，删去末行后均拒绝导入。");
+    }
     void VerifyScanUI(string dir){
+        VerifyIconGrids();
         var old=collected.ToArray();
         Switch(Page.Hero,"水晶室女");
         if(!collecting)ToggleCollection();ResetFilters();Mode(false);

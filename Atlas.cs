@@ -18,7 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -48,6 +49,7 @@ public class Catalog {
 }
 internal enum Page { Hero, Antique, Gear }
 public partial class Atlas : Window {
+    static readonly string AppVersion=typeof(Atlas).Assembly.GetName().Version.ToString(3);
     internal Catalog db;
     Dictionary<string,Item> index;
     readonly Dictionary<string,List<Item>> parents=new Dictionary<string,List<Item>>();
@@ -117,7 +119,7 @@ public partial class Atlas : Window {
         detail=Stack();detail.Margin=M(19,17,15,17);detailScroll.Content=detail;
         BuildSouvenirPane();BuildAugmentPane();
         var bottom=G(null,new[]{-1.0,245});bottom.Margin=M(15,0,16,0);
-        footer=T("",11,Muted);At(bottom,footer);var stamp=T("Build "+db.build+"   /   "+db.verified.Replace('-','.'),11,Soft);stamp.HorizontalAlignment=HorizontalAlignment.Right;At(bottom,stamp,0,1);var foot=B(bottom,"#11171D");foot.BorderThickness=M(0,1);foot.BorderBrush=C(Line);At(root,foot,2);
+        footer=T("",11,Muted);At(bottom,footer);var stamp=T("v"+AppVersion+"   /   Build "+db.build+"   /   "+db.verified.Replace('-','.'),11,Soft);stamp.HorizontalAlignment=HorizontalAlignment.Right;At(bottom,stamp,0,1);var foot=B(bottom,"#11171D");foot.BorderThickness=M(0,1);foot.BorderBrush=C(Line);At(root,foot,2);
         nav.SelectionChanged+=(s,e)=>{if(!updating){var r=nav.SelectedItem as ListBoxItem;if(r!=null)SelectNavigation(r.Tag);}};
         pool.SelectionChanged+=(s,e)=>PoolSelected(pool);
         gearPool.SelectionChanged+=(s,e)=>PoolSelected(gearPool);

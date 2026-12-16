@@ -4,11 +4,19 @@
 
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
-**[下载 Windows 版 v1.0](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0/Dota2-Midway-Handbook-v1.0-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
+**[下载 Windows 版 v1.0.2](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.2/Dota2-Midway-Handbook-v1.0.2-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
 
 解压下载的 ZIP，双击 `迷乱奇境手册.exe` 即可运行。程序使用 Windows 自带的 WPF 和 .NET Framework 4.x，无需启动 Dota 2。
 
 ![手册界面，查询水晶室女的装备池和古董配方](preview.png)
+
+## v1.0.2 更新（Build 7035）
+
+古董和英雄截图现在也能根据图标间距自动定位。保留所有彩色与灰色图标即可，标题、进度数字和浮窗外框都可省略。
+
+## v1.0.1 更新（Build 7035）
+
+琼英碧灵的「神枪手燧发枪」冷却时间从 4 秒缩短至 2 秒，伤害仍为「弹无虚发」的 50%。「凤凰余烬」在物品被禁用时也能触发。原有收集进度可直接沿用。
 
 ## 用手册查什么
 
@@ -22,7 +30,7 @@
 
 ## 导入成就截图
 
-1. 在游戏里把鼠标移到成就进度的提示图标上，用 `Win + Shift + S` 截下完整图标区。纪念品要截全 12 列、16 行，最后一行只有 4 个图标。
+1. 在游戏里把鼠标移到成就进度的提示图标上，用 `Win + Shift + S` 截下完整图标区。古董每行 13 格，共 2 行。英雄前两行各 15 位，最后一行 1 位。纪念品共 12 列、16 行，最后一行 4 个。
 2. 切回手册按 `Ctrl + V`，核对识别结果。遇到误识别，可以点对应条目更正。
 3. 选择「只补勾」保留已有进度，或者用「按截图同步」更新对应类别。确认前不会修改存档。
 
@@ -45,6 +53,6 @@ Get-Content .\qa\verification.txt -Encoding UTF8
 
 ## 数据范围
 
-v1.0 对应 Dota 2 客户端 **Build 7034**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
+v1.0.2 对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
 
 本项目是非官方玩家工具。Dota 2 名称及游戏图像归 Valve 所有。可查阅[数据来源](data-sources.json)和[图标来源](image-sources.json)。
