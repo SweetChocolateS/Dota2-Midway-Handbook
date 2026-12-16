@@ -35,7 +35,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $framework 'csc.exe'))) {
 $csc = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw 'The Windows .NET Framework 4.x C# compiler is required.' }
 
-foreach ($file in 'Atlas.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs','Catalog.json','Theme.xaml','app.ico','app.manifest') {
+foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShuffleDemo.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs','Catalog.json','Theme.xaml','app.ico','app.manifest') {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing project input: $file" }
 }
 
@@ -53,7 +53,7 @@ foreach ($line in '/nologo','/target:winexe','/platform:anycpu','/optimize+','/d
 $lines.Add('/out:"' + $OutFile + '"')
 $lines.Add('/win32icon:"' + (Join-Path $root 'app.ico') + '"')
 $lines.Add('/win32manifest:"' + (Join-Path $root 'app.manifest') + '"')
-foreach ($lib in 'System.dll','System.Core.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll',
+foreach ($lib in 'System.dll','System.Core.dll','System.Drawing.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll',
                      'WPF\WindowsBase.dll','WPF\PresentationFramework.dll','WPF\PresentationCore.dll',
                      'WPF\UIAutomationTypes.dll','WPF\UIAutomationProvider.dll','WPF\UIAutomationClient.dll') {
     $file = Join-Path $framework $lib
@@ -66,7 +66,7 @@ foreach ($file in 'Catalog.json','Theme.xaml','app.ico') {
 foreach ($png in $icons) {
     $lines.Add('/resource:"' + $png.FullName + '",art.' + $png.Name)
 }
-foreach ($file in 'Atlas.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs') { $lines.Add('"' + (Join-Path $root $file) + '"') }
+foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShuffleDemo.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs') { $lines.Add('"' + (Join-Path $root $file) + '"') }
 
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($OutFile)) | Out-Null
 # A UTF-8 response file also avoids the command-line length limit on Windows.

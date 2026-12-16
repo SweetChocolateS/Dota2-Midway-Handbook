@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyInformationalVersion("1.0.3")]
+[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyInformationalVersion("1.1.1-beta")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -128,6 +128,7 @@ public partial class Atlas : Window {
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
         InitCollection(saveDirectory);
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
+        Closed+=delegate {CloseShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
     }
     void FitLayout(double w,double h){
@@ -153,7 +154,7 @@ public partial class Atlas : Window {
         placeholder.Text=heroesMode?(narrow?"搜索英雄":"英雄名、简称或拼音"):(narrow?"装备或散件":"装备名或所需散件");
     }
     void Header(){
-        var header=G(null,new[]{-1.0,419});header.Margin=M(20,0,20,0);var brand=Stack(true);brand.VerticalAlignment=VerticalAlignment.Center;
+        var header=G(null,new[]{-1.0,474});header.Margin=M(20,0,20,0);var brand=Stack(true);brand.VerticalAlignment=VerticalAlignment.Center;
         var emblem=new System.Windows.Shapes.Path{Data=Geometry.Parse("M22,2 L39,20 22,40 5,20 Z M22,8 L31,20 22,33 13,20 Z M8,20 L36,20 M22,2 L22,40"),Stroke=C(Gold),StrokeThickness=1.5,Width=40,Height=42,Stretch=Stretch.Uniform};brand.Children.Add(emblem);
         var type=Stack();type.Margin=M(13,0);type.Children.Add(T("迷乱奇境手册",21,White,true));type.Children.Add(T("M I D W A Y    O F    M A D N E S S",9,Gold,true));brand.Children.Add(type);At(header,brand);
         var actions=Stack(true);actions.HorizontalAlignment=HorizontalAlignment.Right;
@@ -163,7 +164,9 @@ public partial class Atlas : Window {
         scanButton=Btn("截图识别",OpenScan,"截图识别");scanButton.Margin=M(0,0,8,0);
         scanButton.Foreground=C(Teal);scanButton.BorderBrush=C("#436960");scanButton.Background=C("#213736");
         scanButton.ToolTip="导入游戏成就截图，查看未通关英雄和未收集物品  ·  Ctrl+V";
-        actions.Children.Add(scanButton);actions.Children.Add(albumButton);
+        shuffleButton=Btn("神秘洗牌",ShowShuffle,"神秘洗牌");
+        shuffleButton.Margin=M(0,0,8,0);shuffleButton.ToolTip="跟踪箱子换位，标记 500 金币和额外生命  ·  实验功能";
+        actions.Children.Add(shuffleButton);actions.Children.Add(scanButton);actions.Children.Add(albumButton);
         pin=Btn("窗口置顶",()=>{Topmost=!Topmost;pin.Content=Topmost?"✓  已置顶":"窗口置顶";pin.Foreground=C(Topmost?Gold:White);});pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);var about=Btn("资料说明",About);about.Margin=M(8,0);actions.Children.Add(about);At(header,actions,0,1);
         headerBar=B(header,"#151D24");headerBar.BorderThickness=M(0,0,0,1);headerBar.BorderBrush=C(Line);At(root,headerBar);
     }
@@ -184,6 +187,7 @@ public partial class Atlas : Window {
         nav=new ListBox();Label(nav,"查询目录");At(left,nav,3);
     }
     void Keys(object sender,KeyEventArgs e){
+        if(shuffleOpen){if(e.Key==Key.Escape){e.Handled=true;CloseShuffle();}return;}
         if(ScanWarningOpen){
             if(e.Key==Key.Enter||e.Key==Key.Escape){
                 e.Handled=true;DismissScanWarning();

@@ -153,6 +153,9 @@ public partial class Atlas {
         var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
         p.Children.Add(Section("收集进度与截图识别"));
         p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
+        p.Children.Add(Section("神秘洗牌  ·  实验功能"));
+        p.Children.Add(Wrap("打开洗牌页后，在奖励亮出前按 Ctrl + Alt + F8 开始或停止。只对前台 Dota 2 窗口画面做本地分析。标记可能有误，实时辅助存在账号风险。可点「模拟一次」离线体验。",13));
+        p.Children.Add(Chip("功能思路参考 · DotaHelper ↗",()=>OpenLink("https://github.com/beanbo/DotaHelper")));
         p.Children.Add(Section("强化百科"));
         p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
         p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 184 件。纪念品强化需配合相应纪念品使用。",13));
@@ -177,7 +180,7 @@ public partial class Atlas {
             var t=Wrap(s,13);t.Margin=M(0,0,0,6);p.Children.Add(t);
         }
         p.Children.Add(Section("查询与计价"));
-        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格按基础状态展示，实际数值可能随局内强化和折扣改变。配方合计按这一层的材料标价和卷轴费计算。","本工具离线运行，不读取游戏进程。Dota 2 名称与图像归 Valve 所有。"}){
+        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格按基础状态展示，实际数值可能随局内强化和折扣改变。配方合计按这一层的材料标价和卷轴费计算。","手册离线运行。洗牌识别仅核对前台游戏窗口和进程名，不读取游戏内存。Dota 2 名称与图像归 Valve 所有。"}){
             var t=Wrap(s,13);t.Margin=M(0,0,0,7);p.Children.Add(t);
         }
         string prefix="https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/";

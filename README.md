@@ -1,14 +1,29 @@
 # 迷乱奇境手册
 
+> [!WARNING]
+> **v1.1.1 测试版尚未经过真实游戏对局测试。**「神秘洗牌」仅做过离线录像回放和模拟验证，实际对局中可能漏标、误标或中断。实时辅助存在账号风险，请谨慎使用。
+
 > **开发与上传声明**　本应用完全由 AI 独立开发。用户仅提出需求，未参与任何代码编写。源码提交、文件上传和版本发布也均由 AI 独立完成。
 
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
-**[下载 Windows 版 v1.0.3](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.3/Dota2-Midway-Handbook-v1.0.3-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
+**[下载 Windows 测试版 v1.1.1（未实战测试）](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.1.1-beta/Dota2-Midway-Handbook-v1.1.1-beta-Windows.zip)** · [预发布说明](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/tag/v1.1.1-beta)
+
+**[下载已发布的稳定版 v1.0.3](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.3/Dota2-Midway-Handbook-v1.0.3-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
 
 解压下载的 ZIP，双击 `迷乱奇境手册.exe` 即可运行。程序使用 Windows 自带的 WPF 和 .NET Framework 4.x，无需启动 Dota 2。
 
 ![手册界面，查询水晶室女的装备池和古董配方](preview.png)
+
+## 测试版 v1.1.1 · 神秘洗牌
+
+打开顶部的「神秘洗牌」，点「模拟一次」试用。实战时先把 Dota 2 设为无边框窗口，保持洗牌页打开，在奖励出现前按 `Ctrl + Alt + F8` 启停。也可以点「开始识别」再切回游戏。七轮换位后，黄圈表示 500 金币，红圈表示额外生命。手动选择箱子。
+
+默认关闭采集。仅在启动后核对前台窗口和进程名，分析该窗口对应的屏幕区域。遮挡游戏的内容也会入画。仅在本机内存中处理，不保存或上传画面，不读写游戏内存或自动操作游戏。最多运行 90 秒，关闭洗牌页时停止。掉帧、遮挡、视角变化可能导致漏标或误标。尚未进行真实对局联调，实时辅助存在账号风险，请参阅 [Steam 订户协议第 4 节](https://store.steampowered.com/subscriber_agreement/?l=schinese#4)。
+
+v1.1.1 增加暗画面判断，分开检测金币与灰紫色箱盖。第一排被提示条盖住时会复核短暂可见的连续画面。若只确认九对交换，会检查剩余箱子的离位、途中移动和回座证据，存在冲突时停止标记。
+
+功能思路参考 [DotaHelper](https://github.com/beanbo/DotaHelper)。识别、跟踪和界面均独立编写。通过画面中四排箱盖的透视间距定位，在相邻格之间计算两侧箱盖的运动证据，再用动态规划匹配互不冲突的交换对。实战素材不随手册分发，见[测试记录与复核方法](tests/README.md)。
 
 ## v1.0.3 更新（Build 7035）
 
@@ -44,7 +59,7 @@
 
 建议使用游戏原图，避免缩小、拉伸或反复压缩。整屏截图识别失败时，请直接从原图裁出浮窗，保留首尾列和最后一行。
 
-截图在本机处理。进度保存在 `%LOCALAPPDATA%\MidwayAtlas\collection.json`，同一 Windows 用户下的多个 Steam 账号共用一份进度。程序不读取游戏进程或 Steam 账号。
+截图在本机处理。进度保存在 `%LOCALAPPDATA%\MidwayAtlas\collection.json`，同一 Windows 用户下的多个 Steam 账号共用一份进度。程序不读取游戏内存或 Steam 账号。
 
 ## 从源码编译
 
@@ -63,6 +78,6 @@ Get-Content .\qa\verification.txt -Encoding UTF8
 
 ## 数据范围
 
-v1.0.3 对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
+v1.1.1 测试版继续使用 v1.0.3 的数据，对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
 
 本项目是非官方玩家工具。Dota 2 名称及游戏图像归 Valve 所有。可查阅[数据来源](data-sources.json)和[图标来源](image-sources.json)。

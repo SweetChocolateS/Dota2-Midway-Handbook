@@ -38,7 +38,7 @@ public partial class Atlas {
         scanning=true;readingShot=false;scanRequest++;
         album.Visibility=Visibility.Collapsed;scanPane.Visibility=Visibility.Visible;
         albumButton.Content="‹  收集进度";Label(albumButton,"返回收集进度");
-        scanButton.IsEnabled=false;scanButton.Opacity=.6;
+        shuffleButton.IsEnabled=scanButton.IsEnabled=false;scanButton.Opacity=.6;
         scanPreview.Source=null;
         ResetScan("可粘贴截图、拖入图片，或选择本机图片文件。");
         scanPaste.Focus();
@@ -48,7 +48,7 @@ public partial class Atlas {
         scanRequest++;scanning=false;readingShot=false;
         DismissScanWarning();
         scanPane.Visibility=Visibility.Collapsed;album.Visibility=Visibility.Visible;
-        scanButton.IsEnabled=true;scanButton.Opacity=1;
+        shuffleButton.IsEnabled=scanButton.IsEnabled=true;scanButton.Opacity=1;
         albumButton.Content="‹  返回图鉴";Label(albumButton,"返回图鉴");
         pending=null;checkedScan.Clear();scanItems.Children.Clear();scanPreview.Source=null;
         RefreshAlbum(false);scanButton.Focus();
@@ -57,11 +57,11 @@ public partial class Atlas {
         try{return Clipboard.ContainsImage()||Clipboard.ContainsData("PNG")||Clipboard.ContainsData("image/png")||Clipboard.ContainsFileDropList();}catch{return false;}
     }
     void ScanDrag(object sender,DragEventArgs e){
-        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        if(shuffleOpen||!e.Data.GetDataPresent(DataFormats.FileDrop))return;
         e.Effects=ScanBusy?DragDropEffects.None:DragDropEffects.Copy;e.Handled=true;
     }
     void ScanDrop(object sender,DragEventArgs e){
-        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        if(shuffleOpen||!e.Data.GetDataPresent(DataFormats.FileDrop))return;
         e.Handled=true;
         if(ScanBusy){e.Effects=DragDropEffects.None;return;}
         string[] paths;
