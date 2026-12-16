@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyInformationalVersion("1.0.3")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -58,6 +58,7 @@ public partial class Atlas : Window {
     const string BG="#13191F", Side="#192128", Panel="#1B232B", Line="#35404B", Gold="#E1BB79", Muted="#A9B3BE", Soft="#8495A5", White="#F5F2EB", Teal="#83CABB";
     static readonly CultureInfo CN=CultureInfo.GetCultureInfo("zh-CN");
     Grid root, body, left, main, columns, banner, poolPane, gearPane, detailPane;
+    Border headerBar;
     TextBlock placeholder, dirCount, poolHeading, gearHeading, footer;
     TextBox query;
     Button hTab,iTab,gTab,pin,clear;
@@ -164,7 +165,7 @@ public partial class Atlas : Window {
         scanButton.ToolTip="导入游戏成就截图，查看未通关英雄和未收集物品  ·  Ctrl+V";
         actions.Children.Add(scanButton);actions.Children.Add(albumButton);
         pin=Btn("窗口置顶",()=>{Topmost=!Topmost;pin.Content=Topmost?"✓  已置顶":"窗口置顶";pin.Foreground=C(Topmost?Gold:White);});pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);var about=Btn("资料说明",About);about.Margin=M(8,0);actions.Children.Add(about);At(header,actions,0,1);
-        var frame=B(header,"#151D24");frame.BorderThickness=M(0,0,0,1);frame.BorderBrush=C(Line);At(root,frame);
+        headerBar=B(header,"#151D24");headerBar.BorderThickness=M(0,0,0,1);headerBar.BorderBrush=C(Line);At(root,headerBar);
     }
     void Sidebar(){
         left=G(new[]{67.0,40,40,-1});left.Margin=M(13,5,10,6);var frame=B(left,Side);frame.BorderThickness=M(0,0,1);frame.BorderBrush=C(Line);At(body,frame);
@@ -183,6 +184,12 @@ public partial class Atlas : Window {
         nav=new ListBox();Label(nav,"查询目录");At(left,nav,3);
     }
     void Keys(object sender,KeyEventArgs e){
+        if(ScanWarningOpen){
+            if(e.Key==Key.Enter||e.Key==Key.Escape){
+                e.Handled=true;DismissScanWarning();
+            }else if(e.Key==Key.V&&(Keyboard.Modifiers&ModifierKeys.Control)!=0)e.Handled=true;
+            return;
+        }
         if(e.Key==Key.V&&(Keyboard.Modifiers&ModifierKeys.Control)!=0&&(!(Keyboard.FocusedElement is TextBox)||HasClipboardShot())){
             e.Handled=true;PasteShot();return;
         }

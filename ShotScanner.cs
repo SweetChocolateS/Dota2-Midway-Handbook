@@ -18,12 +18,32 @@ internal sealed class ShotScanner {
         public double Weakest=1, Average;
         public int X,Y,W,H;
     }
-    readonly Catalog catalog;
-    readonly Dictionary<string,BitmapSource> art;
+    readonly Dictionary<int,Lazy<Templates>> templates=new Dictionary<int,Lazy<Templates>>();
     public ShotScanner(Catalog db, Func<string,BitmapSource> read){
-        catalog=db;
-        art=db.achievementAntiques.Concat(db.souvenirs.Select(s=>s.id)).Concat(db.heroes.Select(h=>"map."+h.id))
-            .ToDictionary(id=>id,id=>read(id));
+        Register(Antiques,db.achievementAntiques,read);
+        Register(Heroes,db.heroes.Select(h=>"map."+h.id).ToArray(),read);
+        Register(Relics,db.souvenirs.Select(item=>item.id).OrderBy(id=>id.ToUpperInvariant(),StringComparer.Ordinal).ToArray(),read);
+    }
+    void Register(int kind,string[] keys,Func<string,BitmapSource> read){
+        // Read frozen images on the UI thread. Compute descriptors once on
+        // first use in the worker, sharing them across layout candidates.
+        var icons=keys.Select(read).ToArray();
+        templates[kind]=new Lazy<Templates>(()=>new Templates(kind,keys,icons));
+    }
+    sealed class Templates {
+        public readonly string[] Keys;
+        public readonly Patch Patch;
+        public readonly float[][] Regular,Gray;
+        public Templates(int kind,string[] keys,BitmapSource[] icons){
+            Keys=keys;Patch=new Patch(kind);
+            Regular=new float[keys.Length][];Gray=new float[keys.Length][];
+            for(int i=0;i<keys.Length;i++){
+                var t=new Frame(icons[i],true);
+                double h=kind==Relics?t.W:t.H;
+                Regular[i]=Feature(t,Patch,t.W*.5,t.H*.5,t.W,h,kind==Heroes?1:0,4);
+                if(kind==Relics)Gray[i]=Feature(t,Patch,t.W*.5,t.H*.5,t.W,h,2,4);
+            }
+        }
     }
     public static BitmapSource Read(string path){
         using(var s=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
@@ -34,13 +54,19 @@ internal sealed class ShotScanner {
         }
     }
     static void CheckSize(BitmapSource source){
-        if(source.PixelWidth<220||source.PixelHeight<26)throw new InvalidDataException("图片太小，请保留完整的成就图标区域。");
+        if(source.PixelWidth<200||source.PixelHeight<22)throw new InvalidDataException("图片太小，请保留完整的成就图标区域。");
         if(source.PixelWidth>14000||source.PixelHeight>14000||(long)source.PixelWidth*source.PixelHeight>48000000)
             throw new InvalidDataException("图片分辨率过高，请裁出成就浮窗再导入。");
     }
     sealed class Frame {
         public int W,H;
         public byte[] P;
+        public Frame(Frame source,Box area){
+            W=area.Width;H=area.Height;
+            P=new byte[W*H*4];
+            for(int y=0;y<H;y++)
+                Buffer.BlockCopy(source.P,4*((y+area.Top)*source.W+area.Left),P,4*y*W,4*W);
+        }
         public Frame(BitmapSource src,bool icon=false){
             W=src.PixelWidth;H=src.PixelHeight;
             P=new byte[W*H*4];
@@ -56,15 +82,40 @@ internal sealed class ShotScanner {
             }
         }
         // The three achievement tooltips have the same dark body and uninterrupted outer gutters.
-        public bool Relax;
+        public int Pass;
+        public bool Relax {get{return Pass==2;}}
         public bool Back(int x,int y){
             int i=(x+y*W)*4;
+            // On a lossless screenshot, separate the flat panel from similarly
+            // dark game backgrounds before allowing JPEG and resize artifacts.
+            if(Pass==0)return Math.Abs(P[i]-33)<=2&&Math.Abs(P[i+1]-30)<=2&&Math.Abs(P[i+2]-25)<=2;
             if(Relax){
                 int light=P[i+2]+2*P[i+1]+P[i];
                 return light>=72&&light<=158&&Math.Abs(P[i]-P[i+2])<34;
             }
             return P[i+1]>=22&&P[i+1]<=38&&P[i+2]>=16&&P[i+2]<=33&&P[i]>=24&&P[i]<=42 &&
                    P[i+1]-P[i+2]>=0 && P[i]-P[i+1]>=-2;
+        }
+        // Estimate the panel bounds from its gutters if a JPEG broke the
+        // continuous border or a capture included much of the surrounding UI.
+        public Box GutterBounds(){
+            int[] rows=new int[H],cols=new int[W];
+            int left=W,top=H,right=0,bottom=0;
+            for(int y=0,i=0;y<H;y++)for(int x=0;x<W;x++,i+=4){
+                if(Math.Abs(P[i]-33)>4||Math.Abs(P[i+1]-30)>4||Math.Abs(P[i+2]-25)>4)continue;
+                rows[y]++;cols[x]++;
+            }
+            int minRow=Math.Max(8,rows.Max()/20),minCol=Math.Max(3,cols.Max()/20);
+            for(int y=0;y<H;y++)if(rows[y]>=minRow){top=Math.Min(top,y);bottom=y+1;}
+            for(int x=0;x<W;x++)if(cols[x]>=minCol){left=Math.Min(left,x);right=x+1;}
+            int width=right-left,height=bottom-top;
+            if(width<180||height<18||width>4000||height>width*1.65||height<width*.06)return null;
+            if(width>.94*W&&height>.94*H)return null;
+            // Allow for antialiasing at the edges and a missing top band.
+            int pad=Math.Max(3,width/70);
+            left=Math.Max(0,left-pad);top=Math.Max(0,top-pad);
+            right=Math.Min(W,right+pad);bottom=Math.Min(H,bottom+pad);
+            return new Box{Left=left,Top=top,Width=right-left,Height=bottom-top};
         }
         // Relative to the tooltip background RGB(25,30,33). Dark silhouettes
         // matter as much as highlights for the short grids.
@@ -93,7 +144,7 @@ internal sealed class ShotScanner {
         }
     }
     sealed class Box {
-        public int Kind,Left,Top,Width,Height;
+        public int Kind,Left,Top,Width,Height,Columns;
         public Axis Horizontal,Vertical;
         public double Scale {get{return Width/579.0;}}
     }
@@ -170,30 +221,44 @@ internal sealed class ShotScanner {
         fit.End=Math.Min(size,(int)Math.Ceiling(fit.First+(count-1+.49)*fit.Pitch));
         return fit;
     }
-    // Both short grids have two full rows. Reserve the final hero's row without
-    // treating its fourteen empty spaces as part of the spacing signal.
-    static Box IconGrid(Frame a,int kind){
-        bool compact=kind!=Relics,hero=kind==Heroes;
-        int cols=Columns(kind),rows=hero?3:compact?2:16;
+    // Estimate the pitch from occupied rows. A wrapped final row (one hero
+    // or two antiques, for example) must fit, but need not fill the row.
+    static double MinimumPitch(int kind){return kind==Heroes?12.5:kind==Antiques?13.5:15;}
+    static Box IconGrid(Frame a,int kind,int cols,int count,bool resized){
+        bool compact=kind!=Relics;
+        int rows=(count+cols-1)/cols;
         double ratio=kind==Antiques?31.0/41:1;
-        double upper=Math.Min(196,Math.Min(a.W/(cols-.44),a.H/((rows-.44)*ratio)));
-        if(upper<16||a.W>upper*52||a.H>upper*(compact?12:52))return null;
-        var x=FitAxis(Profile(a,true,0,a.H,compact),cols,cols,Math.Max(15,upper*.58),upper,compact);
+        double low=MinimumPitch(kind);
+        double upper=Math.Min(196,Math.Min(a.W/(cols-.44),a.H/((rows-.44)*ratio*(resized?.78:1))));
+        if(upper<low||a.W>upper*32||a.H>upper*(compact?10:32))return null;
+        var x=FitAxis(Profile(a,true,0,a.H,compact),cols,cols,Math.Max(low,upper*.58),upper,compact);
         if(x==null)return null;
         double pitch=x.Pitch*ratio;
-        // A single gap between rows locates their midpoint, but cannot
-        // estimate scale as accurately as the twelve or fourteen column gaps.
-        var y=compact?FitAxis(RowProfile(a,x,cols),rows,2,pitch,pitch,true)
-                     :FitAxis(Profile(a,false,x.Start,x.End),rows,15,pitch*.94,pitch*1.06);
+        // On short grids use the more numerous horizontal gaps to infer
+        // row spacing. Tall souvenir grids can be fitted independently.
+        var y=compact?FitAxis(RowProfile(a,x,cols),rows,2,resized?pitch*.78:pitch,resized?pitch*1.22:pitch,true)
+                     :FitAxis(Profile(a,false,x.Start,x.End),rows,rows-1,pitch*(resized?.78:.94),pitch*(resized?1.22:1.06));
         if(y==null)return null;
-        int end=hero?Math.Min(a.H,(int)Math.Ceiling(y.First+1.5*y.Pitch)):y.End;
-        pitch=y.Pitch/ratio;
+        int end=compact&&rows>2?Math.Min(a.H,(int)Math.Ceiling(y.First+1.5*y.Pitch)):y.End;
+        pitch=x.Pitch;
         x=FitAxis(Profile(a,true,y.Start,end,compact),cols,cols,pitch*.94,pitch*1.06,compact);
         if(x==null)return null;
-        return new Box{Kind=kind,Horizontal=x,Vertical=y,Left=x.Start,Top=y.Start,
+        return new Box{Kind=kind,Columns=cols,Horizontal=x,Vertical=y,Left=x.Start,Top=y.Start,
             Width=x.End-x.Start,Height=y.End-y.Start};
     }
-    static int Columns(int kind){return kind==Heroes?15:kind==Antiques?13:12;}
+    // A snip exactly bounded by the outside icons leaves no perimeter gutters.
+    // Recover both axes separately, also covering moderate nonuniform resizes.
+    static Box TightGrid(Frame a,int kind,int cols,int count){
+        int rows=(count+cols-1)/cols;
+        double gx=kind==Heroes?5.0/37:kind==Relics?18.0/44:4.0/41;
+        double gy=kind==Antiques?4.0/31:gx;
+        double dx=a.W/(cols-gx),dy=a.H/(rows-gy);
+        double ratio=dy/dx*(kind==Antiques?41.0/31:1);
+        if(dx<MinimumPitch(kind)||dx>196||ratio<.77||ratio>1.23)return null;
+        return new Box{Kind=kind,Columns=cols,Width=a.W,Height=a.H,
+            Horizontal=new Axis{First=.5*(1-gx)*dx,Pitch=dx},
+            Vertical=new Axis{First=.5*(1-gy)*dy,Pitch=dy}};
+    }
     static IEnumerable<Box> Panels(Frame a){
         var options=new List<Box>();
         for(int y=0;y<a.H-30;y++){
@@ -215,7 +280,7 @@ internal sealed class ShotScanner {
                 }
                 int height=last-y+1;
                 double norm=height/s;
-                int kind=norm>=686&&norm<=763?Relics:norm>=114&&norm<=138?Heroes:norm>=65&&norm<=87?Antiques:0;
+                int kind=norm>=635&&norm<=790?Relics:norm>=110&&norm<=150?Heroes:norm>=53&&norm<110?Antiques:0;
                 if(kind==0)continue;
                 // Recheck the entire top band to reject lines spanning unrelated graphics.
                 int good=0;
@@ -317,44 +382,82 @@ internal sealed class ShotScanner {
         }
         return result;
     }
+    static readonly int[] AntiqueColumns={13,14,12,15};
+    static readonly int[] HeroColumns={15},RelicColumns={12};
+    static int[] Layouts(int kind){
+        return kind==Antiques?AntiqueColumns:kind==Heroes?HeroColumns:RelicColumns;
+    }
+    Result MatchArea(Frame area,int kind){
+        int count=templates[kind].Value.Keys.Length;
+        Result best=null;
+        for(int method=0;method<3;method++){
+            foreach(int columns in Layouts(kind)){
+                var box=method==1?TightGrid(area,kind,columns,count):IconGrid(area,kind,columns,count,method==2);
+                if(box==null)continue;
+                var r=TryGrid(area,box);
+                if(r==null||r.Unresolved!=0)continue;
+                if(best==null||r.Average>best.Average)best=r;
+                if(best.Average>.89)return best;
+            }
+        }
+        return best;
+    }
     public Result Scan(BitmapSource bitmap){
         CheckSize(bitmap);
         var a=new Frame(bitmap);
-        // Recover background runs after JPEG ringing, chroma subsampling or a small resize.
+        var tried=new List<Box>();
         Result best=null;
-        for(int pass=0;pass<2;pass++){
-            a.Relax=pass>0;
+        // Separate panel discovery from grid fitting. In particular, the width
+        // of an entire screenshot says nothing about the pitch inside a tooltip.
+        for(int pass=0;pass<3;pass++){
+            a.Pass=pass;
             foreach(var panel in Panels(a)){
-                Result r=TryGrid(a,panel);
+                if(tried.Any(p=>p.Left==panel.Left&&p.Top==panel.Top&&p.Width==panel.Width&&p.Height==panel.Height))continue;
+                tried.Add(panel);
+                var area=new Frame(a,panel);
+                var r=MatchArea(area,panel.Kind);
+                // A 12-column antique layout has a short third row and
+                // overlaps the range of normal hero tooltip aspect ratios.
+                if(r==null&&panel.Kind==Heroes)r=MatchArea(area,Antiques);
+                if(r!=null){r.X+=panel.Left;r.Y+=panel.Top;}
+                if(r==null||r.Average<.87){
+                    // Retain the original calibrated panel geometry as a
+                    // fallback when compressed gutters cannot be measured.
+                    panel.Columns=Layouts(panel.Kind)[0];
+                    var fixedGrid=TryGrid(a,panel);
+                    if(fixedGrid!=null&&fixedGrid.Unresolved==0&&(r==null||fixedGrid.Average>r.Average))r=fixedGrid;
+                }
+                if(r!=null&&(best==null||r.Average>best.Average))best=r;
+                if(best!=null&&best.Average>.87)return best;
+            }
+        }
+        var bounds=a.GutterBounds();
+        if(bounds!=null){
+            var area=new Frame(a,bounds);
+            foreach(int kind in new[]{Relics,Antiques,Heroes}){
+                var r=MatchArea(area,kind);
                 if(r==null)continue;
-                if(best==null||r.Unresolved<best.Unresolved||(r.Unresolved==best.Unresolved&&r.Average>best.Average))best=r;
-                if(best.Unresolved==0&&best.Average>(best.Kind==Relics?.87:.94))return best;
+                r.X+=bounds.Left;r.Y+=bounds.Top;
+                if(best==null||r.Average>best.Average)best=r;
+                if(best.Average>.87)return best;
             }
         }
         foreach(int kind in new[]{Relics,Antiques,Heroes}){
-            var grid=IconGrid(a,kind);
-            if(grid==null)continue;
-            var r=TryGrid(a,grid);
-            if(r!=null&&r.Unresolved==0&&(best==null||best.Unresolved!=0||r.Average>best.Average))best=r;
-            if(best!=null&&best.Unresolved==0&&best.Average>.94)return best;
+            var r=MatchArea(a,kind);
+            if(r!=null&&(best==null||r.Average>best.Average))best=r;
+            if(best!=null&&best.Average>.89)return best;
         }
-        if(best!=null&&best.Unresolved==0)return best;
-        throw new InvalidDataException("未能核对全部图标。请保留彩色和灰色图标，截全首尾列和最后一行。");
+        if(best!=null)return best;
+        throw new InvalidDataException("未能核对全部图标。请用原图截全彩色和灰色图标，保留首尾列和最后一行，避免压缩或拉伸。");
     }
     Result TryGrid(Frame a,Box panel){
         int kind=panel.Kind;
         bool hero=kind==Heroes,relic=kind==Relics;
-        string[] keys=hero?catalog.heroes.Select(h=>"map."+h.id).ToArray():relic?
-            catalog.souvenirs.Select(item=>item.id).OrderBy(id=>id.ToUpperInvariant(),StringComparer.Ordinal).ToArray():catalog.achievementAntiques;
-        int n=keys.Length,columns=Columns(kind);
-        var patch=new Patch(kind);
-        var regular=new float[n][];var gray=new float[n][];
-        for(int i=0;i<n;i++){
-            var t=new Frame(art[keys[i]],true);
-            double h=relic?t.W:t.H;
-            regular[i]=Feature(t,patch,t.W*.5,t.H*.5,t.W,h,hero?1:0,4);
-            if(relic)gray[i]=Feature(t,patch,t.W*.5,t.H*.5,t.W,h,2,4);
-        }
+        var referenceSet=templates[kind].Value;
+        var keys=referenceSet.Keys;
+        int n=keys.Length,columns=panel.Columns;
+        var patch=referenceSet.Patch;
+        var regular=referenceSet.Regular;var gray=referenceSet.Gray;
         var confidence=new double[n,n];
         var ambiguous=new HashSet<int>();
         int colored=0,k=0;
@@ -369,19 +472,24 @@ internal sealed class ShotScanner {
             startX=panel.Horizontal.First;startY=panel.Vertical.First;
             s=panel.Horizontal.Pitch/px;yScale=panel.Vertical.Pitch/py;
         }
-        double sampleHeight=(relic?s:yScale)*height;
+        double sampleHeight=yScale*height;
+        if(s*px<MinimumPitch(kind))return null;
         float[] placeholder=null;
         for(int i=0;i<n;i++){
             double x=startX+s*px*(i%columns),y=startY+yScale*py*(i/columns);
             if(y+sampleHeight*.40>a.H||x+width*s*.40>a.W)return null;
             if(!relic&&(x<width*s*.40||y<height*yScale*.40))return null;
-            double color=a.Chroma(x,y,s*(hero?14:11));
+            double color=a.Chroma(x,y,Math.Min(s,yScale)*(hero?14:11));
             bool done=color>10;
             if(done){if(i!=colored)return null;colored++;}
             if(kind==Antiques&&!done){
                 // Every gray slot must contain the same visible placeholder. A
                 // blank crop or missing last row must not clear saved progress.
                 var cell=Feature(a,patch,x,y,s*width,sampleHeight,1,2);
+                // A repeated gray texture alone is not evidence of an empty
+                // collection. The placeholder has a bright central anvil
+                // against the darker upper corners of a 12 by 9 patch.
+                if(!HasPlaceholderShape(cell))return null;
                 if(placeholder==null)placeholder=cell;
                 if(Correlate(placeholder,cell)<.72)return null;
                 continue;
@@ -404,7 +512,7 @@ internal sealed class ShotScanner {
         }
         int[] match=BestAssignments(confidence,k,n);
         double best=0;for(int i=0;i<k;i++)best+=confidence[i,match[i]];
-        if(best/k<(hero?.46:relic?.55:.59))return null;
+        if(best/k<(hero?.68:relic?.55:.65))return null;
         if(relic){
             int[] ordered=SortedRelics(confidence,n,colored);
             double orderedScore=0;for(int i=0;i<n;i++)orderedScore+=confidence[i,ordered[i]];
@@ -426,8 +534,26 @@ internal sealed class ShotScanner {
                 }
             }
         }
+        // At thumbnail scale two heroes can swap places while the total is
+        // still right. Avoid importing weak or ambiguous small portraits.
+        if(hero&&s*px<20&&(r.Average<.82||r.Weakest<.55||r.Review.Count>2))return null;
+        if(kind==Antiques&&s*px<19&&(r.Average<.81||r.Weakest<.68))return null;
+        if(relic&&s*px<20&&(r.Average<.83||r.Weakest<.52))return null;
         if(r.Unresolved>Math.Max(1,k/20))return null;
         return r;
+    }
+    static bool HasPlaceholderShape(float[] cell){
+        double contrast=0,sides=0;
+        for(int row=3;row<=5;row++)for(int col=3;col<=8;col++){
+            contrast+=cell[12*row+col]-cell[12*(row-3)+col];
+            sides+=cell[12*row+col]-cell[12*row+(col<6?col-3:col+3)];
+        }
+        // The lower notch distinguishes the two feet from repeated circles,
+        // squares or similar UI ornaments that are also brighter in the middle.
+        double notch=0;
+        for(int i=6*12;i<=7*12;i+=12)
+            notch+=(cell[i+3]+cell[i+4]+cell[i+7]+cell[i+8])*.5-cell[i+5]-cell[i+6];
+        return contrast>1.0&&sides>1.0&&notch>.04;
     }
 }
 }

@@ -7,30 +7,113 @@ using System.Windows.Media.Imaging;
 namespace MidwayAtlas {
 public partial class Atlas {
     // Exercise the real matcher without storing a player's progress screenshots.
-    // Both fixtures start at the first icon and end at the last occupied row.
-    void VerifyBorderlessGrid(ShotScanner engine,int kind,string[] keys,int cols,int w,int h,int dx,int dy){
+    // The last row can be shorter than the others. Preserve its empty tail.
+    BitmapSource TestGrid(string[] keys,int cols,int w,int h,int dx,int dy,int colored){
         int rows=(keys.Length+cols-1)/cols;
         int width=(cols-1)*dx+w,height=(rows-1)*dy+h;
         var visual=new DrawingVisual();
         using(var dc=visual.RenderOpen()){
             dc.DrawRectangle(C("#191E21"),null,new System.Windows.Rect(0,0,width,height));
-            for(int i=0;i<keys.Length;i++)
-                dc.DrawImage(Picture(keys[i]),new System.Windows.Rect((i%cols)*dx,(i/cols)*dy,w,h));
+            for(int i=0;i<keys.Length;i++){
+                BitmapSource icon=Picture(keys[i]);
+                if(i>=colored)icon=new FormatConvertedBitmap(icon,PixelFormats.Gray8,null,0);
+                dc.DrawImage(icon,new System.Windows.Rect((i%cols)*dx,(i/cols)*dy,w,h));
+            }
         }
         var shot=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
         shot.Render(visual);shot.Freeze();
-        var r=engine.Scan(shot);
-        Check(r.Kind==kind && r.Found.SetEquals(keys) && r.Unresolved==0,"无边框图标识别 "+kind);
-        bool refused=false;
-        try{engine.Scan(new CroppedBitmap(shot,new System.Windows.Int32Rect(0,0,width,height-dy)));}
-        catch(InvalidDataException){refused=true;}
-        Check(refused,"缺少末行时拒绝导入 "+kind);
+        return shot;
+    }
+    static void CheckScan(ShotScanner.Result r,int kind,string[] keys,string label){
+        Check(r.Kind==kind && r.Colored==keys.Length && r.Found.SetEquals(keys) && r.Unresolved==0,label);
+    }
+    static void CheckCropRejected(ShotScanner engine,BitmapSource shot,int cutX,int cutY,string label){
+        var crop=new System.Windows.Int32Rect(0,0,shot.PixelWidth-cutX,shot.PixelHeight-cutY);
+        try{engine.Scan(new CroppedBitmap(shot,crop));}
+        catch(InvalidDataException){return;}
+        Check(false,label);
+    }
+    void VerifyBorderlessGrid(ShotScanner engine,int kind,string[] keys,int cols,int w,int h,int dx,int dy){
+        string label=(kind==ShotScanner.Antiques?"古董":"英雄")+" "+cols+" 列";
+        var shot=TestGrid(keys,cols,w,h,dx,dy,keys.Length);
+        CheckScan(engine.Scan(shot),kind,keys,label+" 无边框识别");
+        CheckCropRejected(engine,shot,0,dy,label+" 缺少末行时拒绝导入");
+        CheckCropRejected(engine,shot,dx,0,label+" 缺少末列时拒绝导入");
+        if(kind!=ShotScanner.Antiques || cols!=14)return;
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()){
+            dc.DrawRectangle(C("#151123"),null,new System.Windows.Rect(0,0,1920,1080));
+            dc.DrawRectangle(C("#30373E"),null,new System.Windows.Rect(402,528,696,54));
+            dc.DrawRectangle(C("#191E21"),null,new System.Windows.Rect(402,583,696,88));
+            dc.DrawImage(shot,new System.Windows.Rect(416,593,shot.PixelWidth,shot.PixelHeight));
+        }
+        var screen=new RenderTargetBitmap(1920,1080,96,96,PixelFormats.Pbgra32);
+        screen.Render(visual);screen.Freeze();
+        CheckScan(engine.Scan(screen),kind,keys,label+" 整屏浮窗识别");
+    }
+    void VerifyTinyHeroes(ShotScanner engine,string[] heroes){
+        // A wrong hero can replace another without changing the total.
+        var mixed=TestGrid(heroes,15,32,32,37,37,12);
+        var tiny=new TransformedBitmap(mixed,new ScaleTransform(.42,.42));
+        ShotScanner.Result result;
+        try{result=engine.Scan(tiny);}
+        catch(InvalidDataException){return;}
+        CheckScan(result,ShotScanner.Heroes,heroes.Take(12).ToArray(),"缩小的英雄图必须拒绝或逐项匹配");
+    }
+    void VerifyGrayPattern(ShotScanner engine){
+        // Repeating gray UI badges must never offer to clear the collection.
+        var visual=new DrawingVisual();
+        using(var dc=visual.RenderOpen()){
+            dc.DrawRectangle(C("#191E21"),null,new System.Windows.Rect(0,0,668,68));
+            for(int i=0;i<26;i++)
+                dc.DrawEllipse(Brushes.Gray,null,new System.Windows.Point(22+(i%14)*48,16+(i/14)*36),12,12);
+        }
+        var image=new RenderTargetBitmap(668,68,96,96,PixelFormats.Pbgra32);
+        image.Render(visual);image.Freeze();
+        try{engine.Scan(image);}
+        catch(InvalidDataException){return;}
+        Check(false,"重复灰色圆形不能识别为空进度");
     }
     void VerifyIconGrids(){
         var engine=new ShotScanner(db,Picture);
-        VerifyBorderlessGrid(engine,ShotScanner.Antiques,db.achievementAntiques,13,37,27,41,31);
-        VerifyBorderlessGrid(engine,ShotScanner.Heroes,db.heroes.Select(h=>"map."+h.id).ToArray(),15,32,32,37,37);
-        Passed("无边框古董与英雄截图均可识别，删去末行后均拒绝导入。");
+        var antiques=db.achievementAntiques;
+        Check(antiques.Length==26,"古董成就候选数量");
+        VerifyBorderlessGrid(engine,ShotScanner.Antiques,antiques,13,37,27,41,31);
+        foreach(int cols in new[]{12,14,15})VerifyBorderlessGrid(engine,ShotScanner.Antiques,antiques,cols,44,32,48,36);
+        var heroes=db.heroes.Select(h=>"map."+h.id).ToArray();
+        VerifyBorderlessGrid(engine,ShotScanner.Heroes,heroes,15,32,32,37,37);
+        VerifyTinyHeroes(engine,heroes);
+        VerifyGrayPattern(engine);
+        Passed("12 至 15 列古董、整屏古董浮窗和英雄图标已核对，裁缺末行或末列时拒绝导入，过小英雄图未误勾。");
+        Passed("重复的灰色圆形不会被识别为空白古董进度。");
+    }
+    void VerifyScanWarning(string dir,ShotScanner.Result demo){
+        var before=collected.ToArray();
+        Check(!ScanWarningOpen&&scanPane.IsEnabled,"打开识别页不弹出错误提示");
+        ShowResult(demo,Picture("水晶室女"));
+        Check(pending==demo&&!ScanWarningOpen,"识别成功不弹出失败提示");
+        PasteData(new System.Windows.DataObject());
+        Check(ScanWarningOpen&&scanWarningText.Text.Contains("剪贴板")&&scanWarningOK.IsEnabled,
+              "无法粘贴时显示确认提示");
+        Check(!headerBar.IsEnabled&&!scanPane.IsEnabled&&!scanAccept.IsEnabled&&pending==null&&checkedScan.Count==0,
+              "错误提示阻止导入旧预览");
+        Snap(dir,"scan-warning-small.png",790,470);
+        Press(scanWarningOK);
+        Check(scanning&&!ScanWarningOpen&&headerBar.IsEnabled&&scanPaste.IsEnabled&&scanFile.IsEnabled,
+              "确认后仍在识别页并允许重试");
+        string message=null;
+        try{
+            var clean=BitmapSource.Create(800,610,96,96,PixelFormats.Bgr32,null,new byte[800*610*4],3200);
+            new ShotScanner(db,Picture).Scan(clean);
+        }catch(InvalidDataException e){message=e.Message;}
+        Check(!string.IsNullOrEmpty(message),"无关图片不能作为空进度导入");
+        RejectScan(message);
+        Check(ScanWarningOpen&&scanWarningText.Text==message,"展示识别器的实际拒绝原因");
+        Snap(dir,"scan-warning.png",1240,760);
+        Press(scanWarningOK);
+        Check(!ScanWarningOpen&&collected.SetEquals(before)&&new CollectionStore(storePath).Load().SetEquals(before),
+              "关闭识别失败提示不改变内存和存档");
+        Passed("截图识别失败需确认，确认后可以重试，旧预览已清空，已保存进度不变。");
     }
     void VerifyScanUI(string dir){
         VerifyIconGrids();
@@ -53,6 +136,7 @@ public partial class Atlas {
         var before=collected.ToArray();Press(scanButton);Snap(dir,"scan.png",1240,760);
         Snap(dir,"scan-small.png",790,470);
         var demo=new ShotScanner.Result{Kind=ShotScanner.Heroes,Candidates=victories.Keys.ToArray(),Found=new System.Collections.Generic.HashSet<string>(new[]{"map.lina"}),Colored=1,W=20,H=20};
+        VerifyScanWarning(dir,demo);
         ShowResult(demo,Picture("水晶室女"));Press(scanCancel);
         Check(collected.SetEquals(before)&&!scanning,"取消识别不改进度");
         Press(scanButton);ShowResult(demo,Picture("水晶室女"));Press(scanAccept);
@@ -66,12 +150,6 @@ public partial class Atlas {
         Check(filterKind==2&&filterState==1&&visibleMarks.Count==25&&collected.Contains(elven)&&collected.Contains(relicKey)
             &&collected.Contains("map.lina")&&collected.Contains("item_dc_enchanted_quiver"),"成就同步保护其他类型和中间件");
         Check(new CollectionStore(storePath).Load().SetEquals(collected),"通关和物品进度重开保存");
-        bool refused=false;
-        try{
-            var clean=BitmapSource.Create(800,610,96,96,PixelFormats.Bgr32,null,new byte[800*610*4],3200);
-            new ShotScanner(db,Picture).Scan(clean);
-        }catch(InvalidDataException){refused=true;}
-        Check(refused,"无关图片不能作为空进度导入");
         Passed("精灵外衣图标与英雄列、59 件通用和 125 件专属纪念品、31 位英雄通关记录的勾选及筛选均通过。");
         Passed("截图预览、取消、只补勾、按类别同步、保护其他进度、持久化和一次撤销均通过。");
         StoreMarks(new System.Collections.Generic.HashSet<string>(old),false);

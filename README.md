@@ -4,11 +4,19 @@
 
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
-**[下载 Windows 版 v1.0.2](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.2/Dota2-Midway-Handbook-v1.0.2-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
+**[下载 Windows 版 v1.0.3](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.3/Dota2-Midway-Handbook-v1.0.3-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
 
 解压下载的 ZIP，双击 `迷乱奇境手册.exe` 即可运行。程序使用 Windows 自带的 WPF 和 .NET Framework 4.x，无需启动 Dota 2。
 
 ![手册界面，查询水晶室女的装备池和古董配方](preview.png)
+
+## v1.0.3 更新（Build 7035）
+
+古董截图支持自动识别 12 至 15 列，包括首行 14 格、次行 12 格的布局。改进了整屏和超宽屏截图中的浮窗定位。可直接导入完整浮窗，也可以只截取全部图标。
+
+改善了缩小后英雄头像的匹配。小图无法可靠区分英雄时，程序会提示重新截图。识别古董时还会检查灰色占位的形状，避免把相似的灰色图案当成空进度。
+
+截图识别失败时，窗口中央会显示原因和重试方法。本次不会导入任何项目。点击「确定」或按 Enter、Esc 关闭提示，即可在识别页重试。
 
 ## v1.0.2 更新（Build 7035）
 
@@ -30,9 +38,11 @@
 
 ## 导入成就截图
 
-1. 在游戏里把鼠标移到成就进度的提示图标上，用 `Win + Shift + S` 截下完整图标区。古董每行 13 格，共 2 行。英雄前两行各 15 位，最后一行 1 位。纪念品共 12 列、16 行，最后一行 4 个。
-2. 切回手册按 `Ctrl + V`，核对识别结果。遇到误识别，可以点对应条目更正。
+1. 在游戏里把鼠标移到成就进度的提示图标上，用 `Win + Shift + S` 截取完整浮窗或全部彩色和灰色图标。古董共 26 格，支持 12 至 15 列，请保留末行灰色占位。英雄前两行各 15 位，最后一行 1 位。纪念品共 12 列、16 行，最后一行 4 个。
+2. 切回手册按 `Ctrl + V`，对照游戏核对已勾选的条目。如有「待核」页，请逐项核对金边项目，点击条目即可更正。
 3. 选择「只补勾」保留已有进度，或者用「按截图同步」更新对应类别。确认前不会修改存档。
+
+建议使用游戏原图，避免缩小、拉伸或反复压缩。整屏截图识别失败时，请直接从原图裁出浮窗，保留首尾列和最后一行。
 
 截图在本机处理。进度保存在 `%LOCALAPPDATA%\MidwayAtlas\collection.json`，同一 Windows 用户下的多个 Steam 账号共用一份进度。程序不读取游戏进程或 Steam 账号。
 
@@ -53,6 +63,6 @@ Get-Content .\qa\verification.txt -Encoding UTF8
 
 ## 数据范围
 
-v1.0.2 对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
+v1.0.3 对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
 
 本项目是非官方玩家工具。Dota 2 名称及游戏图像归 Valve 所有。可查阅[数据来源](data-sources.json)和[图标来源](image-sources.json)。

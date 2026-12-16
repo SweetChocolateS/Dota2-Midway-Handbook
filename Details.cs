@@ -152,7 +152,7 @@ public partial class Atlas {
         var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册",22,White,true));
         var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
         p.Children.Add(Section("收集进度与截图识别"));
-        p.Children.Add(Wrap("请截全彩色和灰色图标，可省去标题和外框。英雄末行 1 个，古董每行 13 个，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
+        p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("强化百科"));
         p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
         p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 184 件。纪念品强化需配合相应纪念品使用。",13));
