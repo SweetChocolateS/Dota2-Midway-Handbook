@@ -82,6 +82,13 @@ namespace MidwayAtlas {
         internal readonly bool[] Opened = new bool[24];
         internal int[] LastPairs {get;private set;}
         internal double[] Margins {get;private set;}
+        internal string PathReport {get;private set;}
+        internal bool Partial {get;private set;}
+        int paired,captured;
+        double quality;
+        double[,] pendingPaths;
+        readonly double[] landingPeaks=new double[24];
+        long landed;
         readonly int[] integral;
         readonly int w,h,mapHeight;
         // At night gold is still saturated, but the lids turn grey-violet.
@@ -209,11 +216,22 @@ namespace MidwayAtlas {
             if(ms-start>35000 || (motion.Count==0 && ms-stable>4200)) {
                 Fail("未能确认连续换位，本轮不标记");return;
             }
+            // The first high board average can precede the last diagonal
+            // landing. Recheck only the seats, never join two moves together.
+            if(pendingPaths!=null) {
+                if(level<seatedLevel*.73){PathFailure();return;}
+                for(int i=0;i<24;i++)landingPeaks[i]=Math.Max(landingPeaks[i],seat[i]);
+                if(ms-landed<80)return;
+                Array.Copy(landingPeaks,seat,24);
+                if(!KeepCertain(pendingPaths)){PathFailure();return;}
+                FinishRound(ms);return;
+            }
             if(motion.Count==0) {
                 if(level>seatedLevel*.73) {
                     seatedLevel=Math.Max(seatedLevel*.996,level);
                     if(Round==Rounds && ms-stable>490) {
-                        Stage=ShuffleStage.Ready;ready=ms;Status="换位结束  ·  已标出可信位置";
+                        Stage=ShuffleStage.Ready;ready=ms;
+                        Status=Partial?"换位结束  ·  未确认的位置已留空":"换位结束  ·  已标出可信位置";
                     }
                     return;
                 }
@@ -228,9 +246,22 @@ namespace MidwayAtlas {
                 if(ms-moved>=72)Fail("换位画面不足，本轮不标记");
                 motion.Clear();return;
             }
-            if(!Resolve()){ Fail("换位路径不清，本轮不标记");return; }
-            motion.Clear();stable=ms;Round++;
-            Status="已跟踪 "+Round+" / "+Rounds+" 轮";
+            captured=motion.Count;
+            if(!Resolve()){
+                if(pendingPaths!=null){
+                    Array.Copy(seat,landingPeaks,24);landed=ms;return;
+                }
+                PathFailure();return;
+            }
+            FinishRound(ms);
+        }
+        void PathFailure() {
+            PathReport="第 "+(Round+1)+" 轮 · "+paired+"/10 对 · "+captured+" 帧 · "+Math.Round(100*quality)+" 分";
+            Fail("第 "+(Round+1)+" 轮换位路径不清，本轮不标记");
+        }
+        void FinishRound(long ms) {
+            motion.Clear();pendingPaths=null;stable=ms;Round++;
+            Status="已跟踪 "+Round+" / "+Rounds+" 轮"+(Partial?"  ·  不确定位置留空":"");
         }
 
         int ReadPrizes(byte[] px,ShuffleGrid g,out int dimHits) {
@@ -523,8 +554,86 @@ namespace MidwayAtlas {
             return true;
         }
 
+        // Look for two empty seats, the lid moving from an approach probe to
+        // the midpoint (or back), and both seats filling again. A still patch
+        // or a one-frame flash is not evidence of a particular exchange.
+        bool Crossing(int i,int j) {
+            if(Math.Min(seat[i],seat[j])<.46)return false;
+            int p=i*40+(j-i)*5, vacant=0;
+            double peak=0,approach=0;
+            foreach(var f in motion) {
+                var r=f.Response;
+                if(Math.Max(r[i*40],r[j*40])>.50 || r[i*40]+r[j*40]>.69)continue;
+                vacant++;
+                peak=Math.Max(peak,r[p+4]);
+                approach=Math.Max(approach,Math.Max(r[p],r[p+1])-r[p+4]);
+            }
+            return vacant>=2 && peak>=.42 && approach>=.18 &&
+                   peak-motion[motion.Count-1].Response[p+4]>=.24;
+        }
+
+        // Retry an incomplete fit using the first observation of each distinct
+        // position. A long series of identical reads must not outweigh motion.
+        bool CollapseRepeats() {
+            if(motion.Count<8)return false;
+            var kept=new List<PathFrame>();
+            foreach(var sample in motion) {
+                if(kept.Count>0) {
+                    double[] a=kept[kept.Count-1].Response,b=sample.Response;
+                    int k=0;
+                    while(k<a.Length && a[k]==b[k])k++;
+                    if(k==a.Length)continue;
+                }
+                kept.Add(sample);
+            }
+            if(motion.Count-kept.Count<2 || kept.Count<6 || kept.Count*2<motion.Count)return false;
+            motion.Clear();motion.AddRange(kept);
+            return true;
+        }
+
         bool Resolve() {
-            double[,] costs=new double[24,24];
+            paired=0;quality=0;
+            double[,] costs;
+            if(Fit(out costs))return true;
+            if(CollapseRepeats() && Fit(out costs))return true;
+            if(paired>=8 && paired<10 && quality>=.45 && motion.Count>=6)
+                pendingPaths=costs;
+            return false;
+        }
+
+        // Local occlusion needn't erase the other positions.
+        // Propagate only well separated paths with direct motion evidence.
+        // An unaccounted-for slot is NOT a stationary chest. Once discarded,
+        // its prize remains unknown even if later rounds are perfectly clear.
+        bool KeepCertain(double[,] costs) {
+            var next=new Prize[24];
+            var confirmed=new int[24];
+            for(int i=0;i<24;i++)confirmed[i]=-1;
+            int exchanges=0,idle=0;
+            for(int i=0;i<24;i++) {
+                int j=LastPairs[i];
+                if(j<i || Margins[i]<.28)continue;
+                if(i==j) {
+                    if(costs[i,i]<.58 || seat[i]<.5 || motion.Exists(f=>f.Response[i*40]<.30))continue;
+                    idle++;
+                } else {
+                    if(costs[i,j]<.66 || !Crossing(i,j))continue;
+                    exchanges++;
+                }
+                confirmed[i]=j;confirmed[j]=i;
+                next[i]=Prizes[j];next[j]=Prizes[i];
+            }
+            if(idle>4)for(int i=0;i<24;i++)if(confirmed[i]==i) {
+                confirmed[i]=-1;next[i]=Prize.Unknown;
+            }
+            if(exchanges<8 || !Array.Exists(next,p=>p==Prize.Gold || p==Prize.Life || p==Prize.Attribute))
+                return false;
+            LastPairs=confirmed;Prizes=next;Partial=true;
+            return true;
+        }
+
+        bool Fit(out double[,] costs) {
+            costs=new double[24,24];
             if(motion[motion.Count-1].Time<=moved)return false;
             // A diagonal takes longer than a short exchange. For each possible
             // pair use the interval when both of its seats are actually vacant.
@@ -561,6 +670,23 @@ namespace MidwayAtlas {
             }
             var cover=new PairCover(costs);double[] margin;
             int[] pairs=cover.Solve(out margin);
+            // With sparse samples the peak may fall one frame after the
+            // predicted crossing. Recheck a single weak, already selected
+            // exchange before looking for the one remaining missing pair.
+            if(motion.Count<=12) {
+                int strong=0,weak=-1,swaps=0;
+                for(int i=0;i<24;i++) {
+                    int j=pairs[i];if(j<=i)continue;
+                    swaps++;
+                    if(costs[i,j]>.48 && margin[i]>.15)strong++;
+                    else weak=i;
+                }
+                if(swaps==9 && strong==8 && weak>=0 && costs[weak,pairs[weak]]>.65 &&
+                   Crossing(weak,pairs[weak])) {
+                    costs[weak,pairs[weak]]+=.32;
+                    pairs=cover.Solve(out margin);
+                }
+            }
             if(RecoverPath(costs,pairs,margin))pairs=cover.Solve(out margin);
             LastPairs=pairs; Margins=margin;
             int movedCount=0;double total=0;
@@ -578,6 +704,7 @@ namespace MidwayAtlas {
                 }
                 next[j]=trusted?Prizes[i]:Prize.Unknown;
             }
+            paired=movedCount/2;quality=total/24;
             if(movedCount!=20 || total/24<.45)return false;
             Prizes=next;return true;
         }

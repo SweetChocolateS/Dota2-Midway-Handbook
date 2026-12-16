@@ -95,7 +95,7 @@ public partial class Atlas {
         PasteData(new System.Windows.DataObject());
         Check(ScanWarningOpen&&scanWarningText.Text.Contains("剪贴板")&&scanWarningOK.IsEnabled,
               "无法粘贴时显示确认提示");
-        Check(!headerBar.IsEnabled&&!scanPane.IsEnabled&&!scanAccept.IsEnabled&&pending==null&&checkedScan.Count==0,
+        Check(headerBar.IsEnabled&&!scanPane.IsEnabled&&!scanAccept.IsEnabled&&pending==null&&checkedScan.Count==0,
               "错误提示阻止导入旧预览");
         Snap(dir,"scan-warning-small.png",790,470);
         Press(scanWarningOK);

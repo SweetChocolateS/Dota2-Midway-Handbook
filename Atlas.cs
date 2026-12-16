@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.2.0")]
-[assembly: AssemblyInformationalVersion("1.1.2")]
+[assembly: AssemblyVersion("1.1.5.0")]
+[assembly: AssemblyInformationalVersion("1.1.5")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -60,8 +60,10 @@ public partial class Atlas : Window {
     Grid root, body, left, main, columns, banner, poolPane, gearPane, detailPane;
     Border headerBar;
     TextBlock placeholder, dirCount, poolHeading, gearHeading, footer;
+    TextBlock actionHint;
+    readonly System.Windows.Threading.DispatcherTimer hintTimer=new System.Windows.Threading.DispatcherTimer();
     TextBox query;
-    Button hTab,iTab,gTab,pin,clear;
+    Button hTab,iTab,gTab,pin,clear,aboutButton;
     ListBox nav,pool,gearPool;
     ScrollViewer detailScroll;
     StackPanel detail;
@@ -121,6 +123,10 @@ public partial class Atlas : Window {
         BuildSouvenirPane();BuildAugmentPane();
         var bottom=G(null,new[]{-1.0,245});bottom.Margin=M(15,0,16,0);
         footer=T("",11,Muted);At(bottom,footer);var stamp=T("v"+AppVersion+"   /   Build "+db.build+"   /   "+db.verified.Replace('-','.'),11,Soft);stamp.HorizontalAlignment=HorizontalAlignment.Right;At(bottom,stamp,0,1);var foot=B(bottom,"#11171D");foot.BorderThickness=M(0,1);foot.BorderBrush=C(Line);At(root,foot,2);
+        actionHint=T("",12,Gold);actionHint.Background=C("#11171D");
+        actionHint.Visibility=Visibility.Collapsed;actionHint.IsHitTestVisible=false;At(bottom,actionHint);
+        hintTimer.Interval=TimeSpan.FromSeconds(3);hintTimer.Tick+=delegate{ClearHint();};
+        root.PreviewMouseLeftButtonDown+=(s,e)=>ShowActionHint(e.GetPosition(root));
         nav.SelectionChanged+=(s,e)=>{if(!updating){var r=nav.SelectedItem as ListBoxItem;if(r!=null)SelectNavigation(r.Tag);}};
         pool.SelectionChanged+=(s,e)=>PoolSelected(pool);
         gearPool.SelectionChanged+=(s,e)=>PoolSelected(gearPool);
@@ -128,7 +134,7 @@ public partial class Atlas : Window {
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
         InitCollection(saveDirectory);
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
-        Closed+=delegate {CloseShuffle();};
+        Closed+=delegate {ClearHint();shuffleWasPinned=false;CloseShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
     }
     void FitLayout(double w,double h){
@@ -158,17 +164,100 @@ public partial class Atlas : Window {
         var emblem=new System.Windows.Shapes.Path{Data=Geometry.Parse("M22,2 L39,20 22,40 5,20 Z M22,8 L31,20 22,33 13,20 Z M8,20 L36,20 M22,2 L22,40"),Stroke=C(Gold),StrokeThickness=1.5,Width=40,Height=42,Stretch=Stretch.Uniform};brand.Children.Add(emblem);
         var type=Stack();type.Margin=M(13,0);type.Children.Add(T("迷乱奇境手册",21,White,true));type.Children.Add(T("M I D W A Y    O F    M A D N E S S",9,Gold,true));brand.Children.Add(type);At(header,brand);
         var actions=Stack(true);actions.HorizontalAlignment=HorizontalAlignment.Right;
-        albumButton=Btn("收集进度",ToggleCollection,"收集进度");
-        albumButton.Margin=M(0,0,8,0);albumButton.Template=(ControlTemplate)FindResource("AlbumNavigation");
-        albumButton.ToolTip="勾选已收集的纪念品和古董，查看还能补齐哪些物品的英雄。";
-        scanButton=Btn("截图识别",OpenScan,"截图识别");scanButton.Margin=M(0,0,8,0);
-        scanButton.Foreground=C(Teal);scanButton.BorderBrush=C("#436960");scanButton.Background=C("#213736");
-        scanButton.ToolTip="导入游戏成就截图，查看未通关英雄和未收集物品  ·  Ctrl+V";
+        albumButton=Btn("收集进度",NavigateCollection);
+        albumButton.Margin=M(0,0,8,0);
+        scanButton=Btn("截图识别",ToggleScan);scanButton.Margin=M(0,0,8,0);
+        scanButton.Template=albumButton.Template=(ControlTemplate)FindResource("PlainNavigation");
         shuffleButton=Btn("神秘洗牌",ShowShuffle,"神秘洗牌");
-        shuffleButton.Margin=M(0,0,8,0);shuffleButton.ToolTip="跟踪箱子换位，标记属性书、额外生命和 500 金币  ·  实验功能";
+        shuffleButton.Margin=M(0,0,8,0);
         actions.Children.Add(shuffleButton);actions.Children.Add(scanButton);actions.Children.Add(albumButton);
-        pin=Btn("窗口置顶",()=>{Topmost=!Topmost;pin.Content=Topmost?"✓  已置顶":"窗口置顶";pin.Foreground=C(Topmost?Gold:White);});pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);var about=Btn("资料说明",About);about.Margin=M(8,0);actions.Children.Add(about);At(header,actions,0,1);
+        pin=Btn("窗口置顶",()=>{shuffleWasPinned=false;SetPinned(!Topmost);});
+        pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);
+        aboutButton=Btn("资料说明",About);aboutButton.Margin=M(8,0);actions.Children.Add(aboutButton);
+        At(header,actions,0,1);UpdateHeader();
         headerBar=B(header,"#151D24");headerBar.BorderThickness=M(0,0,0,1);headerBar.BorderBrush=C(Line);At(root,headerBar);
+    }
+    void ClearHint(){
+        hintTimer.Stop();actionHint.Visibility=Visibility.Collapsed;
+    }
+    // Visual hit testing includes retained drawings of collapsed pages unless
+    // explicitly filtered. Keep disabled buttons so we can explain them.
+    Button ButtonAt(Point point){
+        DependencyObject child=null;
+        VisualTreeHelper.HitTest(root,node=>{
+            var element=node as UIElement;
+            return element!=null && (element.Visibility!=Visibility.Visible||!element.IsHitTestVisible)
+                ? HitTestFilterBehavior.ContinueSkipSelfAndChildren : HitTestFilterBehavior.Continue;
+        },hit=>{child=hit.VisualHit;return HitTestResultBehavior.Stop;},new PointHitTestParameters(point));
+        while(child!=null && !(child is Button))child=VisualTreeHelper.GetParent(child);
+        return child as Button;
+    }
+    void ShowActionHint(Point point){
+        ClearHint();
+        var b=ButtonAt(point);
+        if(b==null||b.IsEnabled||ScanWarningOpen)return;
+        if(b==scanAccept || b==scanPaste || b==scanFile)
+            actionHint.Text=readingShot?"正在识别图片，请稍候。":"请先粘贴、拖入或选择一张成就截图。";
+        else if(b==scanReplace)actionHint.Text="部分图标未识别，暂时只能补勾。请换清晰的截图再同步。";
+        else if(b==undoButton)actionHint.Text="还没有可以撤销的收集操作。";
+        else if(b==batchButton || b==invertButton)
+            actionHint.Text=visibleMarks.Count==0?"当前没有符合筛选条件的项目。":"当前列表已全部勾选。";
+        else if(b==startOver)actionHint.Text="强化筛选已是初始状态。";
+        else return;
+        actionHint.Visibility=Visibility.Visible;hintTimer.Start();
+    }
+    void SetPinned(bool value){
+        Topmost=value;pin.Content=value?"✓  已置顶":"窗口置顶";
+        Label(pin,value?"取消置顶":"窗口置顶");pin.Foreground=C(value?Gold:White);
+    }
+    static void HeaderAction(Button button,string text,string hint){
+        button.Content=text;Label(button,text.TrimStart('‹',' '));button.ToolTip=hint;
+    }
+    bool ToolOpen { get { return shuffleOpen||AboutOpen; } }
+    Grid CurrentPage { get { return scanning?scanPane:collecting?album:body; } }
+    void UpdateHeader(){
+        bool onScan=scanning&&!ToolOpen, onAlbum=collecting&&!scanning&&!ToolOpen;
+        HeaderAction(scanButton,onScan?"退出识别":"截图识别",
+            onScan?"关闭预览并返回收集进度，不导入截图":"查看成就截图，确认后导入  ·  Ctrl+V");
+        HeaderAction(albumButton,onAlbum?"‹  返回图鉴":"收集进度",
+            onAlbum?"返回刚才查看的图鉴  ·  Esc":"查看和管理收集进度");
+        HeaderAction(shuffleButton,shuffleOpen?"返回手册":"神秘洗牌",
+            shuffleOpen?"结束识别，返回之前的页面  ·  Esc":"跟踪箱子换位，标记属性书、额外生命和 500 金币");
+        HeaderAction(aboutButton,AboutOpen?"关闭说明":"资料说明",AboutOpen?"返回之前的页面  ·  Esc":"查看数据来源和操作说明");
+    }
+    // Shuffle and help share a single layer. A completed screenshot preview
+    // stays in memory below it. An unfinished read cannot repaint a new page.
+    string previousFooter;
+    Brush previousFooterBrush;
+    void LeaveTool(){
+        if(shuffleOpen)CloseShuffle();
+        if(AboutOpen)CloseAbout();
+    }
+    void EnterTool(UIElement panel,string message){
+        LeaveTool();
+        DismissScanWarning();
+        if(readingShot){
+            scanRequest++;readingShot=false;
+            ResetScan("已取消上次识别，可重新粘贴或选择图片。");
+        }
+        if(pendingBulk!=BulkAction.None){pendingBulk=BulkAction.None;UpdateBatch();}
+        previousFooter=footer.Text;previousFooterBrush=footer.Foreground;
+        CurrentPage.Visibility=Visibility.Collapsed;
+        panel.Visibility=Visibility.Visible;
+        footer.Text=message;footer.Foreground=C(Muted);
+    }
+    void RestorePage(UIElement panel){
+        panel.Visibility=Visibility.Collapsed;
+        CurrentPage.Visibility=Visibility.Visible;
+        footer.Text=previousFooter;footer.Foreground=previousFooterBrush;
+        UpdateHeader();
+    }
+    void NavigateCollection(){
+        bool returning=ToolOpen;
+        LeaveTool();
+        if(scanning){CloseScan();return;}
+        if(returning&&collecting){albumButton.Focus();return;}
+        ToggleCollection();
     }
     void Sidebar(){
         left=G(new[]{67.0,40,40,-1});left.Margin=M(13,5,10,6);var frame=B(left,Side);frame.BorderThickness=M(0,0,1);frame.BorderBrush=C(Line);At(body,frame);
@@ -187,15 +276,24 @@ public partial class Atlas : Window {
         nav=new ListBox();Label(nav,"查询目录");At(left,nav,3);
     }
     void Keys(object sender,KeyEventArgs e){
-        if(shuffleOpen){if(e.Key==Key.Escape){e.Handled=true;CloseShuffle();}return;}
-        if(ScanWarningOpen){
-            if(e.Key==Key.Enter||e.Key==Key.Escape){
-                e.Handled=true;DismissScanWarning();
-            }else if(e.Key==Key.V&&(Keyboard.Modifiers&ModifierKeys.Control)!=0)e.Handled=true;
+        ClearHint();
+        if((e.Key==Key.F8||e.SystemKey==Key.F8) &&
+           Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt) && shuffleSource==null){
+            e.Handled=true;
+            if(!e.IsRepeat){if(!shuffleOpen)ShowShuffle();ToggleLive();}
             return;
         }
         if(e.Key==Key.V&&(Keyboard.Modifiers&ModifierKeys.Control)!=0&&(!(Keyboard.FocusedElement is TextBox)||HasClipboardShot())){
-            e.Handled=true;PasteShot();return;
+            e.Handled=true;
+            if(!e.IsRepeat)PasteShot();
+            return;
+        }
+        if(ToolOpen){if(e.Key==Key.Escape){e.Handled=true;LeaveTool();}return;}
+        if(ScanWarningOpen){
+            if(e.Key==Key.Escape || (e.Key==Key.Enter && scanWarningOK.IsKeyboardFocused)){
+                e.Handled=true;DismissScanWarning();
+            }
+            return;
         }
         if(scanning){if(e.Key==Key.Escape){CloseScan();e.Handled=true;}return;}
         if(collecting){CollectionKeys(e);return;}

@@ -145,11 +145,24 @@ public partial class Atlas {
         var charge=Wrap(r.scroll==0?"无需卷轴":(i.name=="魔鬼意志"||i.name=="冥灵书"?"专用卷轴  ":"卷轴  ")+N(r.scroll)+" 金",12,Muted);At(end,charge);
         var total=T("合计  "+N(r.total)+" 金",13,Gold,true);total.HorizontalAlignment=HorizontalAlignment.Right;At(end,total,0,1);lines.Children.Add(end);
     }
+    Grid aboutPane;
+    ScrollViewer aboutScroll;
+    bool AboutOpen {get{return aboutPane!=null && aboutPane.Visibility==Visibility.Visible;}}
+    void CloseAbout(){
+        RestorePage(aboutPane);
+        aboutButton.Focus();
+    }
     void About(){
-        var w=new Window{Title="资料说明",Owner=this,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-          Width=495,Height=Math.Min(590,SystemParameters.WorkArea.Height*.9),Background=C(Panel),FontFamily=FontFamily,MinWidth=375,MinHeight=320};
-        w.Resources.MergedDictionaries.Add(Resources.MergedDictionaries[0]);
-        var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册",22,White,true));
+        if(AboutOpen){CloseAbout();return;}
+        if(aboutPane==null)BuildAbout();
+        EnterTool(aboutPane,"资料说明   ·   按 Esc 返回，或用顶部按钮切换页面");
+        UpdateHeader();
+        aboutScroll.ScrollToTop();aboutScroll.Focus();
+    }
+    void BuildAbout(){
+        aboutPane=G();aboutPane.Margin=M(17,14,17,14);aboutPane.MaxWidth=860;
+        aboutPane.Visibility=Visibility.Collapsed;At(root,aboutPane,1);
+        var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册  /  资料说明",22,White,true));
         var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
         p.Children.Add(Section("收集进度与截图识别"));
         p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
@@ -187,8 +200,9 @@ public partial class Atlas {
         var links=new WrapPanel();links.Children.Add(Chip("英雄装备池 ↗",()=>OpenLink(prefix+"dota/pak01_dir/scripts/dark_carnival_game_mode_item_pool.vdata")));
         links.Children.Add(Chip("活动配方 ↗",()=>OpenLink(prefix+"dota_addons/dark_carnival/scripts/npc/npc_items_custom.txt")));
         links.Children.Add(Chip("基础物品 ↗",()=>OpenLink(prefix+"dota/pak01_dir/scripts/npc/items.txt")));p.Children.Add(links);
-        var ok=Btn("关闭",()=>w.Close());ok.Margin=M(0,10,0,0);ok.HorizontalAlignment=HorizontalAlignment.Right;ok.IsCancel=true;p.Children.Add(ok);
-        w.Content=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};w.ShowDialog();
+        var ok=Btn("关闭说明",CloseAbout);ok.Margin=M(0,10,0,0);ok.HorizontalAlignment=HorizontalAlignment.Right;p.Children.Add(ok);
+        aboutScroll=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+        At(aboutPane,B(aboutScroll,Panel,Line,7,M(3,4,4,4)));
     }
 }
 }

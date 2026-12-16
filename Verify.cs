@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -93,8 +93,79 @@ public partial class Atlas {
         Passed("184 件纪念品、125 件专属、1,028 条英雄关联均已核对。开局可刷 "+open+" 条，开局不出 "+later+" 条，待确认 "+conflicts+" 条。");
         Passed("逐位检查纪念品池及只看开局，验证切换英雄、头像跳转、名称搜索、空结果恢复与切回装备池。");
     }
+    void CheckHeader(string context,Grid visible){
+        root.Measure(new Size(790,470));root.Arrange(new Rect(0,0,790,470));root.UpdateLayout();
+        var pages=new[]{body,album,scanPane,shufflePane,aboutPane};
+        Check(visible!=null && visible.Visibility==Visibility.Visible &&
+            pages.Count(p=>p!=null && p.Visibility==Visibility.Visible)==1,context+" 只显示一页");
+        foreach(var button in new[]{shuffleButton,scanButton,albumButton,pin,aboutButton}){
+            string label=AutomationProperties.GetName(button);
+            Check(button.IsEnabled && button.Visibility==Visibility.Visible && button.IsHitTestVisible &&
+                button.ActualWidth>0 && button.ActualHeight>0,context+" 按钮可用 "+label);
+            var center=button.TranslatePoint(new Point(button.ActualWidth/2,button.ActualHeight/2),root);
+            Check(ButtonAt(center)==button,context+" 点击未被遮挡 "+label);
+        }
+        var frame=(Border)scanButton.Template.FindName("bd",scanButton);
+        Check(scanButton.Template==albumButton.Template && scanButton.Opacity==1 &&
+            scanButton.Foreground.ToString()==aboutButton.Foreground.ToString() &&
+            frame.Background.ToString()==aboutButton.Background.ToString() &&
+            frame.BorderBrush.ToString()==aboutButton.BorderBrush.ToString(),context+" 截图按钮普通配色");
+    }
+    void VerifyNavigation(string dir){
+        if(collecting)Press(albumButton);
+        var before=collected.ToArray();
+        CheckHeader("图鉴",body);
+        Press(scanButton);CheckHeader("截图识别",scanPane);
+        ShowActionHint(scanAccept.TranslatePoint(new Point(scanAccept.ActualWidth/2,scanAccept.ActualHeight/2),root));
+        Check(actionHint.Visibility==Visibility.Visible && actionHint.Text.Contains("截图") && !scanAccept.IsEnabled,
+              "无图时点确认会提示先选择图片，不能提交");
+        Snap(dir,"navigation-hint.png",790,470);
+        ShowActionHint(shuffleButton.TranslatePoint(new Point(5,5),root));
+        Check(actionHint.Visibility==Visibility.Collapsed,"其他点击清除操作提示");
+        Press(shuffleButton);CheckHeader("截图转洗牌",shufflePane);
+        Check(shuffleSession==null && (string)albumButton.Content=="收集进度","切页不启动跟踪");
+        Press(scanButton);CheckHeader("洗牌转截图",scanPane);
+        var demo=new ShotScanner.Result{Kind=ShotScanner.Heroes,Candidates=victories.Keys.ToArray(),
+            Found=new HashSet<string>(new[]{"map.lina"}),Colored=1,W=20,H=20};
+        ShowResult(demo,Picture("水晶室女"));Press(scanReplace);
+        Press(shuffleButton);Press(shuffleButton);
+        CheckHeader("洗牌返回截图预览",scanPane);
+        Check(pending==demo && checkedScan.SetEquals(demo.Found) && replaceCategory,"保留待核对的截图");
+        Press(aboutButton);CheckHeader("资料说明",aboutPane);
+        Snap(dir,"navigation-about.png",940,620);
+        Press(shuffleButton);CheckHeader("说明转洗牌",shufflePane);
+        Press(albumButton);CheckHeader("洗牌直达收集",album);
+        Check(!scanning && pending==null && collected.SetEquals(before),"切页不提交预览");
+        Press(shuffleButton);Press(albumButton);CheckHeader("洗牌返回收集",album);
+        Press(scanButton);RejectScan("剪贴板里没有可读取的单张截图。");
+        CheckHeader("识别错误",scanPane);Press(shuffleButton);
+        Check(!ScanWarningOpen && scanPane.IsEnabled && shuffleOpen,"错误提示不阻断洗牌");
+        PasteData(new DataObject());CheckHeader("洗牌页粘贴",scanPane);
+        Check(!shuffleOpen && ScanWarningOpen,"洗牌页粘贴进入识别");
+        Press(aboutButton);Press(scanButton);CheckHeader("说明返回截图",scanPane);
+        readingShot=true;int request=++scanRequest;
+        Press(shuffleButton);Press(scanButton);
+        Check(!readingShot && scanRequest!=request && scanPaste.IsEnabled && scanFile.IsEnabled,
+              "识别中切页使旧回调失效");
+        Press(scanButton);CheckHeader("退出截图",album);
+        Press(albumButton);CheckHeader("返回图鉴",body);
+        Press(pin);Press(shuffleButton);Check(!Topmost && pin.IsEnabled,"洗牌临时暂停置顶");
+        Press(shuffleButton);Check(Topmost,"退出自动恢复置顶");
+        Press(shuffleButton);Press(pin);Check(Topmost,"洗牌可手动置顶");
+        Press(pin);Check(!Topmost,"洗牌可手动取消置顶");
+        // An unstarted session exercises the cleanup path without capturing a frame.
+        shuffleSession=new ShuffleSession(Dispatcher,ShowUpdate);
+        Press(scanButton);
+        Check(!Topmost && shuffleSession==null && shuffleSource==null && shuffleOverlay==null &&
+              scanning && !shuffleOpen,"离开洗牌关闭会话且保留手动置顶选择");
+        Press(aboutButton);Press(aboutButton);CheckHeader("说明返回",scanPane);
+        Press(scanCancel);Press(albumButton);CheckHeader("恢复原图鉴",body);
+        Check(collected.SetEquals(before),"导航不修改收集进度");
+        Passed("顶栏逐页点击位置和普通配色，截图、预览、错误提示、说明、洗牌、收集与图鉴互跳均通过。");
+        Passed("已检查离开洗牌清理会话、置顶手动切换和自动恢复、保留预览、取消过期回调与未确认不导入。");
+    }
     void ValidateData(){
-        Check(AppVersion=="1.1.2" && db.build==7035 && db.heroes.Length==31,"预期的客户端与英雄数");
+        Check(AppVersion=="1.1.5" && db.build==7035 && db.heroes.Length==31,"预期的客户端与英雄数");
         Check(db.heroes.Sum(h=>h.antiques.Length)==395 && db.heroes.Sum(h=>h.gear.Length)==469,"装备池");
         Check(db.items.Length==182 && db.items.Sum(i=>i.routes.Length)==130,"物品总数和配方路线数");
         Check(db.items.Where(i=>i.kind=="antique"||i.kind=="relicPart").Sum(i=>i.routes.Length)==38,"古董配方");
@@ -169,6 +240,7 @@ public partial class Atlas {
         VerifyScanUI(dir);
         VerifyInvert(dir);
         VerifyShuffle(dir);
+        VerifyNavigation(dir);
         File.WriteAllLines(System.IO.Path.Combine(dir,"verification.txt"),verifyLog.ToArray(),new System.Text.UTF8Encoding(true));
     }
 }

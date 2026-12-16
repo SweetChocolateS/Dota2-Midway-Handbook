@@ -15,11 +15,16 @@ namespace MidwayAtlas {
         IntPtr memoryDC, bitmap, previous, address;
         IntPtr checkedWindow;
         uint checkedPid;
-        bool gameWindow, disposed, haveImage, legacyDpi;
+        long checkedAt;
+        bool disposed, haveImage, legacyDpi;
+        internal const string NotInFront = "等待 Dota 2 回到前台";
+        internal bool HasIssue { get; private set; }
+        string windowIssue;
 
         internal bool TryGrab(out Rectangle client, out string reason) {
             lock (gate) {
                 client = Rectangle.Empty;
+                HasIssue = false;
                 if (disposed) { reason = "采集已关闭"; return false; }
                 IntPtr oldDpi = IntPtr.Zero;
                 try {
@@ -29,10 +34,12 @@ namespace MidwayAtlas {
                         catch (EntryPointNotFoundException) { legacyDpi = true; }
                     }
                     IntPtr window = GetForegroundWindow();
-                    if (!IsGame(window)) return Fail("等待 Dota 2 回到前台", out reason);
+                    if (!IsGame(window)) return Fail(windowIssue, out reason,windowIssue!=NotInFront);
                     Rectangle area;
                     if (!ReadBounds(window, out area))
                         return Fail("请将游戏窗口完整显示在桌面内", out reason);
+                    if (area.Width < 420 || area.Height < 250)
+                        return Fail("游戏画面太小，请切回游戏主窗口", out reason);
 
                     double scale = Math.Min(1.0, Math.Min(1280.0 / area.Width, 800.0 / area.Height));
                     int width = Math.Max(1, (int)Math.Round(area.Width * scale));
@@ -42,8 +49,8 @@ namespace MidwayAtlas {
                     try {
                         if (!Prepare(screen, width, height))
                             return Fail("无法创建画面缓冲区", out reason);
-                        if (GetForegroundWindow() != window)
-                            return Fail("游戏已切出", out reason);
+                        if (!StillInFront(window))
+                            return Fail("游戏已切出", out reason,false);
                         // Plain SRCCOPY. We don't request capture of layered overlay windows.
                         bool ok = width == area.Width && height == area.Height
                             ? BitBlt(memoryDC, 0, 0, width, height, screen, area.X, area.Y, SrcCopy)
@@ -57,8 +64,8 @@ namespace MidwayAtlas {
 
                     // Alt+Tab, minimization or resizing during BitBlt invalidates this frame.
                     Rectangle now;
-                    if (GetForegroundWindow() != window || !ReadBounds(window, out now) || now != area)
-                        return Fail("等待游戏画面稳定", out reason);
+                    if (!StillInFront(window) || !ReadBounds(window, out now) || now != area)
+                        return Fail("等待游戏画面稳定", out reason,false);
                     Marshal.Copy(address, Pixels, 0, Pixels.Length);
                     haveImage = true;
                     client = area;
@@ -70,7 +77,8 @@ namespace MidwayAtlas {
             }
         }
 
-        bool Fail(string message, out string reason) {
+        bool Fail(string message, out string reason, bool issue=true) {
+            HasIssue = issue;
             if (haveImage) {
                 Array.Clear(Pixels, 0, Pixels.Length);
                 haveImage = false;
@@ -79,22 +87,46 @@ namespace MidwayAtlas {
             return false;
         }
 
+        // Only keep the short end-of-round notice over the last game window.
+        // This is called by the same worker after it has stopped copying pixels.
+        internal bool GameStillVisible() {
+            return checkedWindow!=IntPtr.Zero && StillInFront(checkedWindow) &&
+                   IsWindowVisible(checkedWindow) && !IsIconic(checkedWindow);
+        }
+
+        bool StillInFront(IntPtr window) {
+            uint pid;
+            return GetForegroundWindow() == window &&
+                   GetWindowThreadProcessId(window, out pid) != 0 && pid == checkedPid;
+        }
+
         bool IsGame(IntPtr window) {
+            windowIssue = NotInFront;
             uint pid;
             if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out pid) == 0 || pid == 0)
                 return false;
-            if (window == checkedWindow && pid == checkedPid) return gameWindow;
+            // MainWindowHandle is a heuristic. The foreground render window can be
+            // a different top-level window, particularly during mode switches.
+            // Recheck ownership every time. Cache only successful identity checks.
+            if (GetAncestor(window, 2 /* GA_ROOT */) != window ||
+                GetWindow(window, 4 /* GW_OWNER */) != IntPtr.Zero) return false;
+            long now = Stopwatch.GetTimestamp();
+            if (window == checkedWindow && pid == checkedPid && now - checkedAt < Stopwatch.Frequency)
+                return true;
+            checkedWindow = IntPtr.Zero;
+            checkedPid = 0;
             try {
                 using (Process app = Process.GetProcessById((int)pid)) {
-                    gameWindow = String.Equals(app.ProcessName, "dota2", StringComparison.OrdinalIgnoreCase)
-                        && app.MainWindowHandle == window;
+                    if (!String.Equals(app.ProcessName, "dota2", StringComparison.OrdinalIgnoreCase))
+                        return false;
                 }
                 checkedWindow = window;
                 checkedPid = pid;
-                return gameWindow;
+                checkedAt = now;
+                return true;
             } catch (ArgumentException) { return false; }
               catch (InvalidOperationException) { return false; }
-              catch (Win32Exception) { return false; }
+              catch (Win32Exception) { windowIssue = "无法核对前台进程，请重试"; return false; }
         }
 
         static bool ReadBounds(IntPtr window, out Rectangle rect) {
@@ -167,6 +199,8 @@ namespace MidwayAtlas {
         }
 
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint flags);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);

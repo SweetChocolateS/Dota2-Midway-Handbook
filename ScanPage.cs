@@ -30,15 +30,19 @@ public partial class Atlas {
     TextBlock scanWarningText;
     Button scanWarningOK;
     bool ScanWarningOpen {get{return scanWarning!=null&&scanWarning.Visibility==Visibility.Visible;}}
-    bool ScanBusy {get{return readingShot||ScanWarningOpen;}}
+    void ToggleScan(){
+        if(scanning&&!ToolOpen){CloseScan();return;}
+        OpenScan();scanPaste.Focus();
+    }
     void OpenScan(){
+        LeaveTool();
+        DismissScanWarning();
         if(scanning)return;
         if(!collecting)ToggleCollection();
         if(scanPane==null)BuildScan();
         scanning=true;readingShot=false;scanRequest++;
         album.Visibility=Visibility.Collapsed;scanPane.Visibility=Visibility.Visible;
-        albumButton.Content="‹  收集进度";Label(albumButton,"返回收集进度");
-        shuffleButton.IsEnabled=scanButton.IsEnabled=false;scanButton.Opacity=.6;
+        UpdateHeader();
         scanPreview.Source=null;
         ResetScan("可粘贴截图、拖入图片，或选择本机图片文件。");
         scanPaste.Focus();
@@ -48,8 +52,7 @@ public partial class Atlas {
         scanRequest++;scanning=false;readingShot=false;
         DismissScanWarning();
         scanPane.Visibility=Visibility.Collapsed;album.Visibility=Visibility.Visible;
-        shuffleButton.IsEnabled=scanButton.IsEnabled=true;scanButton.Opacity=1;
-        albumButton.Content="‹  返回图鉴";Label(albumButton,"返回图鉴");
+        UpdateHeader();
         pending=null;checkedScan.Clear();scanItems.Children.Clear();scanPreview.Source=null;
         RefreshAlbum(false);scanButton.Focus();
     }
@@ -57,13 +60,13 @@ public partial class Atlas {
         try{return Clipboard.ContainsImage()||Clipboard.ContainsData("PNG")||Clipboard.ContainsData("image/png")||Clipboard.ContainsFileDropList();}catch{return false;}
     }
     void ScanDrag(object sender,DragEventArgs e){
-        if(shuffleOpen||!e.Data.GetDataPresent(DataFormats.FileDrop))return;
-        e.Effects=ScanBusy?DragDropEffects.None:DragDropEffects.Copy;e.Handled=true;
+        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        e.Effects=readingShot?DragDropEffects.None:DragDropEffects.Copy;e.Handled=true;
     }
     void ScanDrop(object sender,DragEventArgs e){
-        if(shuffleOpen||!e.Data.GetDataPresent(DataFormats.FileDrop))return;
+        if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
         e.Handled=true;
-        if(ScanBusy){e.Effects=DragDropEffects.None;return;}
+        if(readingShot){e.Effects=DragDropEffects.None;return;}
         string[] paths;
         try{paths=e.Data.GetData(DataFormats.FileDrop) as string[];}
         catch(System.Runtime.InteropServices.ExternalException){
@@ -73,12 +76,12 @@ public partial class Atlas {
         ReadShot(paths[0],null);
     }
     void SelectShot(){
-        if(ScanBusy)return;
+        if(readingShot)return;
         var dlg=new OpenFileDialog{Title="选择迷乱奇境成就截图",Filter="截图文件|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff",Multiselect=false};
         if(dlg.ShowDialog(this)==true)ReadShot(dlg.FileName,null);
     }
     void PasteShot(){
-        if(ScanBusy)return;
+        if(readingShot){scanChange.Text="正在识别，请稍后再粘贴。";return;}
         try{PasteData(Clipboard.GetDataObject());}
         catch(System.Runtime.InteropServices.ExternalException){
             RejectScan("剪贴板正在使用中，请稍后再按 Ctrl + V。");
@@ -101,7 +104,7 @@ public partial class Atlas {
         }catch(Exception){return null;} // Some snipping tools publish a second, valid bitmap.
     }
     void PasteData(IDataObject data){
-        if(ScanBusy)return;
+        if(readingShot)return;
         OpenScan();
         try{
             if(data!=null){
@@ -121,7 +124,7 @@ public partial class Atlas {
         }catch(Exception){RejectScan("无法读取剪贴板，请稍后再试或从文件导入。");}
     }
     async void ReadShot(string path,BitmapSource bitmap){
-        if(ScanBusy)return;
+        if(readingShot)return;
         OpenScan();
         ResetScan("正在本机识别图标和完成状态…");
         readingShot=true;
@@ -148,10 +151,8 @@ public partial class Atlas {
     void BuildScanWarning(){
         scanWarning=G();scanWarning.Visibility=Visibility.Collapsed;
         scanWarning.Background=C("#B3070C12");
-        Grid.SetRowSpan(scanWarning,root.RowDefinitions.Count);
         System.Windows.Controls.Panel.SetZIndex(scanWarning,100);
-        At(root,scanWarning);
-        KeyboardNavigation.SetTabNavigation(scanWarning,KeyboardNavigationMode.Cycle);
+        At(root,scanWarning,1);
         var content=Stack();
         var heading=Stack(true);
         var mark=T("!",23,"#FFCF83",true);mark.HorizontalAlignment=HorizontalAlignment.Center;
@@ -178,14 +179,14 @@ public partial class Atlas {
         ResetScan(reason);
         scanWarningText.Text=reason;
         AutomationProperties.SetHelpText(scanWarningOK,"截图识别失败。"+reason+" 收集进度未改变。");
-        headerBar.IsEnabled=scanPane.IsEnabled=false;
+        scanPane.IsEnabled=false;
         scanWarning.Visibility=Visibility.Visible;
         scanWarningOK.Focus();
     }
     void DismissScanWarning(){
         if(!ScanWarningOpen)return;
         scanWarning.Visibility=Visibility.Collapsed;
-        headerBar.IsEnabled=scanPane.IsEnabled=true;
+        scanPane.IsEnabled=true;
         if(scanning)scanPaste.Focus();
     }
     void BuildScan(){
@@ -336,7 +337,7 @@ public partial class Atlas {
         ResizeScan();
     }
     void CommitScan(){
-        if(pending==null||readingShot)return;
+        if(!scanning||ToolOpen||pending==null||readingShot)return;
         var next=new HashSet<string>(collected);
         if(replaceCategory&&pending.Unresolved==0)next.ExceptWith(pending.Candidates);
         next.UnionWith(checkedScan);

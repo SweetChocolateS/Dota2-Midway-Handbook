@@ -141,7 +141,7 @@ public partial class Atlas {
         if(scanning){CloseScan();return;}
         if(collecting){
             collecting=false;album.Visibility=Visibility.Collapsed;body.Visibility=Visibility.Visible;
-            albumButton.Content="收集进度";Label(albumButton,"收集进度");albumButton.ToolTip="查询未收集的纪念品与古董";
+            UpdateHeader();
             footer.Text=storedFooter;footer.Foreground=C(Muted);
             double scroll=detailScroll.VerticalOffset;RenderDetail();detailScroll.ScrollToVerticalOffset(scroll);
             RefreshCollectedIcons();albumButton.Focus();return;
@@ -154,7 +154,7 @@ public partial class Atlas {
         storedFooter=footer.Text;collecting=true;
         if(album==null)BuildCollection();
         body.Visibility=Visibility.Collapsed;album.Visibility=Visibility.Visible;
-        albumButton.Content="‹  返回图鉴";Label(albumButton,"返回图鉴");albumButton.ToolTip="返回刚才查看的物品  ·  Esc";
+        UpdateHeader();
         FitCollection(root.ActualWidth,root.ActualHeight);
         RefreshAlbum(false);
     }

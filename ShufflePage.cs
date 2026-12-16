@@ -14,12 +14,11 @@ public partial class Atlas {
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
 
     Button shuffleButton,shuffleLiveButton;
-    TextBlock shuffleMessage,shuffleShortcut,shufflePreviewTitle;
+    TextBlock shuffleMessage,shuffleShortcut,shufflePreviewTitle,shuffleDetail;
     Grid shufflePane;
     Canvas shuffleMarkers;
     readonly ShuffleGrid previewGrid=new ShuffleGrid(852,480,768);
-    bool shuffleOpen,shuffleWasPinned;
-    string previousFooter;
+    bool shuffleOpen,shuffleWasPinned,shuffleOverlayFailed;
     HwndSource shuffleSource;
     ShuffleSession shuffleSession;
     ShuffleOverlay shuffleOverlay;
@@ -53,8 +52,9 @@ public partial class Atlas {
         var visual=G(new[]{50.0,-1,51});
         At(panels,B(visual,Side,Line,7,M(15,0,15,0)));
         shufflePreviewTitle=T("箱子位置",15,White,true);At(visual,shufflePreviewTitle);
-        var hint=T("150 金币及未确认的奖励不标记",12,Muted);
-        hint.HorizontalAlignment=HorizontalAlignment.Right;At(visual,hint);
+        shuffleDetail=T("",12,Muted);
+        shuffleDetail.HorizontalAlignment=HorizontalAlignment.Right;
+        shuffleDetail.Margin=M(108,0,0,0);At(visual,shuffleDetail);
         var preview=new Viewbox{Child=ShuffleBoard(),Stretch=Stretch.Uniform};
         At(visual,B(preview,"#10171E","#293540",5,M(4,4,4,4)),1);
         var legend=Stack(true);legend.HorizontalAlignment=HorizontalAlignment.Center;
@@ -65,9 +65,9 @@ public partial class Atlas {
         At(visual,legend,2);
         var help=Stack();help.Margin=M(16,12,16,12);
         help.Children.Add(T("游戏内使用",16,White,true));
-        string[] steps={"将 Dota 2 设为无边框窗口，在奖励亮出前开始识别。",
-            "保持游戏在前台。洗牌结束后，按彩色圆圈自行选择箱子。",
-            "切出游戏或画面中断会清除标记。"};
+        string[] steps={"请用无边框窗口。独占全屏可能黑屏或看不到标记。",
+            "奖励亮出前开始识别，保持游戏在前台。洗牌后按圈选箱。",
+            "路径不清的箱子会留空。若跟踪中断，切回手册可查看停止原因。"};
         for(int i=0;i<steps.Length;i++) {
             var line=G(null,new[]{26.0,-1});line.Margin=M(0,8,0,0);
             var n=T("0"+(i+1),12,Teal,true);n.VerticalAlignment=VerticalAlignment.Top;n.Margin=M(0,3,0,0);
@@ -96,26 +96,21 @@ public partial class Atlas {
     }
     void ShowShuffle() {
         if(shuffleOpen){CloseShuffle();return;}
-        if(scanning || ScanWarningOpen)return;
         if(shufflePane==null)BuildShuffle();
+        EnterTool(shufflePane,"仅分析前台 Dota 2 画面  ·  不录制、不上传、不操作游戏");
         shuffleOpen=true;
-        previousFooter=footer.Text;
         shuffleWasPinned=Topmost;
-        if(shuffleWasPinned) {
-            Topmost=false;pin.Content="暂停置顶";pin.Foreground=C(Muted);
-        }
-        pin.IsEnabled=false;
-        footer.Text="仅分析前台 Dota 2 画面  ·  不录制、不上传、不操作游戏";
-        shufflePane.Visibility=Visibility.Visible;
-        (collecting?album:body).Visibility=Visibility.Collapsed;
-        scanButton.IsEnabled=albumButton.IsEnabled=false;
-        shuffleButton.Content="返回手册";Label(shuffleButton,"返回手册");
+        if(shuffleWasPinned)SetPinned(false);
+        pin.ToolTip="手动置顶可能遮挡游戏画面";
+        UpdateHeader();
         var source=PresentationSource.FromVisual(this) as HwndSource;
         if(source!=null && RegisterHotKey(source.Handle,ShuffleKey,0x4003,0x77)) {
             shuffleSource=source;
             shuffleSource.AddHook(ShuffleHotkey);
         }
-        shuffleShortcut.Text=source==null||shuffleSource!=null?"仅本页  ·  Ctrl + Alt + F8":"快捷键占用，请用右侧按钮";
+        shuffleShortcut.Text=shuffleSource!=null?"游戏内  ·  Ctrl + Alt + F8":
+            source==null?"快捷键未就绪，请用按钮":"快捷键不可用，请用按钮";
+        SetShuffleDetail("150 金币及未确认的奖励不标记",false);
         shuffleMessage.Text="未开启  ·  请在奖励亮出前开始识别";
         shuffleLiveButton.Focus();
     }
@@ -133,19 +128,51 @@ public partial class Atlas {
     }
     void ToggleLive() {
         if(shuffleSession!=null){StopLive("已停止识别");return;}
+        shuffleOverlayFailed=false;
+        SetShuffleDetail("尚未收到游戏画面",false);
         shufflePreviewTitle.Text="等待游戏画面";
         shuffleLiveButton.Content="停止识别";Label(shuffleLiveButton,"停止识别");shuffleLiveButton.Foreground=C("#FFA9A7");
         shuffleMessage.Text="已开启  ·  请切回 Dota 2";
         shuffleSession=new ShuffleSession(Dispatcher,ShowUpdate);
         shuffleSession.Start();
     }
+    void SetShuffleDetail(string text,bool warn) {
+        if(shuffleDetail.Text==text)return;
+        shuffleDetail.Text=text;
+        shuffleDetail.ToolTip=text;
+        shuffleDetail.Foreground=C(warn?Gold:Muted);
+    }
     void ShowUpdate(ShuffleUpdate update) {
+        // Keep the last useful finding visible when Alt+Tab changes focus.
+        if(update.PathReport!=null)SetShuffleDetail(update.PathReport,true);
+        else if(update.HasIssue)SetShuffleDetail("上次检测 · "+update.Text,true);
         if(update.Done){StopLive(update.Text);return;}
         shuffleMessage.Text=update.Text;
         shufflePreviewTitle.Text=update.Marks==null?"等待换位结果":"本轮奖励位置";
-        if(shuffleOverlay==null)shuffleOverlay=new ShuffleOverlay();
-        shuffleOverlay.Update(update);
+        if(update.Client.IsEmpty) {
+            if(shuffleOverlay!=null)shuffleOverlay.Update(update);
+            PreviewShuffle(null);
+            return;
+        }
         PreviewShuffle(update.Marks);
+        if(shuffleOverlayFailed) {
+            SetShuffleDetail("浮层显示失败，请切换无边框窗口",true);
+            return;
+        }
+        bool shown;
+        try {
+            if(shuffleOverlay==null)shuffleOverlay=new ShuffleOverlay();
+            shown=shuffleOverlay.Update(update);
+        } catch(System.ComponentModel.Win32Exception) { shown=false; }
+          catch(InvalidOperationException) { shown=false; }
+        if(!shown) {
+            shuffleOverlayFailed=true;
+            if(shuffleOverlay!=null){shuffleOverlay.Close();shuffleOverlay=null;}
+            SetShuffleDetail("浮层显示失败，请切换无边框窗口",true);
+            return;
+        }
+        if(update.PathReport==null)
+            SetShuffleDetail("上次收到画面 · "+update.Client.Width+" × "+update.Client.Height,false);
     }
     void StopLive(string message) {
         if(shuffleSession!=null){shuffleSession.Stop();shuffleSession=null;}
@@ -157,11 +184,7 @@ public partial class Atlas {
     }
     void CloseShuffle() {
         if(!shuffleOpen)return;
-        shuffleOpen=false;footer.Text=previousFooter;
-        pin.IsEnabled=true;
-        if(shuffleWasPinned && IsVisible) {
-            Topmost=true;pin.Content="✓  已置顶";pin.Foreground=C(Gold);
-        }
+        shuffleOpen=false;
         StopLive("");
         if(shuffleSource!=null) {
             if(!shuffleSource.IsDisposed) {
@@ -170,10 +193,10 @@ public partial class Atlas {
             }
             shuffleSource=null;
         }
-        shufflePane.Visibility=Visibility.Collapsed;
-        (collecting?album:body).Visibility=Visibility.Visible;
-        scanButton.IsEnabled=albumButton.IsEnabled=true;
-        shuffleButton.Content="神秘洗牌";Label(shuffleButton,"神秘洗牌");
+        if(shuffleWasPinned)SetPinned(true);
+        shuffleWasPinned=false;pin.ToolTip="在其他普通窗口上方显示";
+        RestorePage(shufflePane);
+        shuffleButton.Focus();
     }
 }
 }
