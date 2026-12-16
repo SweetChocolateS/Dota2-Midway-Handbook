@@ -26,7 +26,7 @@ namespace MidwayAtlas {
         }
     }
 
-    internal enum Prize { Unknown, Gold, Life, Other }
+    internal enum Prize { Unknown, Gold, Life, Other, Attribute }
     internal enum ShuffleStage { Waiting, Reveal, Tracking, Ready, Lost }
 
     // One chest can stay put or exchange with a neighbour (including diagonally).
@@ -93,6 +93,7 @@ namespace MidwayAtlas {
         readonly ShuffleGrid[] profiles;
         readonly double[] gold=new double[24], life=new double[24], seat=new double[24];
         readonly Dictionary<ShuffleGrid,List<double[]>> readings=new Dictionary<ShuffleGrid,List<double[]>>();
+        readonly Dictionary<ShuffleGrid,Queue<BookFrame>> bookHistory=new Dictionary<ShuffleGrid,Queue<BookFrame>>();
         readonly List<PathFrame> motion=new List<PathFrame>();
         readonly long[] missing=new long[24];
         long last=-1, start, stable, moved, ready, lastReveal, lastVote=-100;
@@ -110,7 +111,10 @@ namespace MidwayAtlas {
                 if(!grids.Exists(g=>Math.Abs(g.ScaleX*768-widthHint)<w*.012))grids.Add(new ShuffleGrid(w,h,widthHint));
             }
             profiles=grids.ToArray();
-            foreach(var profile in profiles)readings[profile]=new List<double[]>();
+            foreach(var profile in profiles) {
+                readings[profile]=new List<double[]>();
+                bookHistory[profile]=new Queue<BookFrame>();
+            }
             Prizes=new Prize[24];
             Status="等待奖励亮出";
         }
@@ -119,7 +123,11 @@ namespace MidwayAtlas {
         void ResetReveal() {
             Stage=ShuffleStage.Waiting;Grid=null;dim=false;dimSince=-1;normalFrames=0;
             Status="等待奖励亮出";seatedSince=-1;lastVote=-100;
+            ClearVotes();
+        }
+        void ClearVotes() {
             foreach(var q in readings.Values)q.Clear();
+            foreach(var q in bookHistory.Values)q.Clear();
         }
         internal void Feed(byte[] pixels,long ms) {
             if(Stage==ShuffleStage.Lost)return;
@@ -139,7 +147,8 @@ namespace MidwayAtlas {
                     int hits=dim?dimHits:normalHits;
                     if(hits>best){best=hits;candidate=g;}
                     if(hits>=6 && ms-lastVote>=38) {
-                        var sample=new double[48];Array.Copy(gold,sample,24);Array.Copy(life,0,sample,24,24);
+                        var sample=new double[96];Array.Copy(gold,sample,24);Array.Copy(life,0,sample,24,24);
+                        ReadBooks(pixels,g,ms,sample);
                         // Keep early, unobscured views even at high capture rates.
                         // The 11 s reveal timeout and 38 ms interval bound this list.
                         readings[g].Add(sample);
@@ -156,7 +165,7 @@ namespace MidwayAtlas {
                 }
                 if(Stage==ShuffleStage.Waiting) {
                     if(best<7) {
-                        foreach(var q in readings.Values)q.Clear();
+                        ClearVotes();
                         if(!dim && bestNormal<=3 && bestDim>=7) {
                             if(dimSince<0)dimSince=ms;
                             if(ms-dimSince>=110)dim=true;
@@ -164,7 +173,7 @@ namespace MidwayAtlas {
                         return;
                     }
                     Grid=candidate;Stage=ShuffleStage.Reveal;start=ms;
-                    Status="核对金币与生命";
+                    Status="核对属性书、生命和金币";
                 }
                 if(ms-start>11000 || ms-lastReveal>1900) {
                     ResetReveal();
@@ -250,6 +259,78 @@ namespace MidwayAtlas {
             }
             return count;
         }
+        // A book rotates. Its pages and blue cover alternately occupy the same
+        // pixels. A small coin, the title bar and static scenery rarely do.
+        sealed class BookFrame {
+            internal long Time;
+            internal readonly ushort[] Points=new ushort[24*12*12];
+        }
+        void ReadBooks(byte[] pixels,ShuffleGrid g,long ms,double[] sample) {
+            var history=bookHistory[g];
+            BookFrame frame=null;
+            // Reuse a small per-projection buffer. Compare the nearest sample
+            // at least 170 ms old, discarding gaps and never retaining RGB.
+            while(history.Count>0 && ms-history.Peek().Time>=170)frame=history.Dequeue();
+            bool compare=frame!=null && ms-frame.Time<=250;
+            if(frame==null)frame=new BookFrame();
+            frame.Time=ms;
+            const int Page=256,Cover=512;
+            int index=0;
+            for(int i=0;i<24;i++) {
+                int x=(int)g.PrizeX[i],y=(int)g.PrizeY[i];
+                double step=g.PrizePitch[i]*.022;
+                int changed=0,pages=0,turns=0;
+                for(int row=0;row<12;row++) {
+                    int yy=y+(int)Math.Floor((row-5.5)*step*g.ScaleY/g.ScaleX);
+                    for(int col=0;col<12;col++,index++) {
+                        int xx=x+(int)Math.Floor((col-5.5)*step);
+                        if(xx<0 || xx>=w || yy<0 || yy>=h)continue;
+                        int p=4*(yy*w+xx),b=pixels[p],v=pixels[p+1],r=pixels[p+2];
+                        int light=(r+2*v+b)/4,point=light;
+                        if(r>=100 && v>=96 && b>=43 && b<v+34 && Math.Abs(r-v)<28)point|=Page;
+                        if(b>=43 && b>=r+14 && b>v+8 && v>r-17 && b<205)point|=Cover;
+                        int old=frame.Points[index];
+                        frame.Points[index]=(ushort)point;
+                        if(!compare)continue;
+                        int difference=Math.Abs(light-(old&255));
+                        if(difference>=45)changed++;
+                        if(difference<48 || ((old|point)&Page)==0)continue;
+                        pages++;
+                        if(((old&Cover)!=0 && (point&Page)!=0) || ((point&Cover)!=0 && (old&Page)!=0))turns++;
+                    }
+                }
+                // Cap each contribution so a flash cannot outweigh quiet frames.
+                double motion=Math.Min(18,pages)+2*Math.Min(6,turns)+.35*Math.Min(36,changed);
+                sample[48+i]=compare?Math.Min(100,motion*100/38):-1;
+                sample[72+i]=turns;
+            }
+            history.Enqueue(frame);
+        }
+        void CommitBooks(List<double[]> votes) {
+            var scores=new double[24];
+            var candidates=new List<int>();
+            for(int i=0;i<24;i++) {
+                if(Prizes[i]==Prize.Gold || Prizes[i]==Prize.Life)continue;
+                int valid=0,strong=0,blue=0;
+                double total=0;
+                foreach(var v in votes) {
+                    double score=v[48+i];if(score<0)continue;
+                    valid++;total+=score;
+                    if(score>=55)strong++;
+                    if(v[72+i]>0)blue++;
+                }
+                // Even a sustained bright spell must show repeated transitions
+                // between blue and pale pixels. The banner masks the top row.
+                if(valid<12 || strong<5 || strong*5<valid || blue<3 || blue*20<valid)continue;
+                scores[i]=total/valid;
+                candidates.Add(i);
+            }
+            // Do not fill missing slots from the expected count. If too many
+            // qualify, suppress any that are indistinguishable from the fifth.
+            candidates.Sort((a,b)=>scores[b].CompareTo(scores[a]));
+            double limit=candidates.Count>4?scores[candidates[4]]+7:0;
+            foreach(int i in candidates)if(scores[i]>=Math.Max(limit,i<6?40:57))Prizes[i]=Prize.Attribute;
+        }
         // In the top row the banner can hide a prize for most of the reveal.
         // Require a sustained visible interval as well as enough votes overall.
         static bool VisibleGold(List<double[]> votes,int i) {
@@ -316,7 +397,8 @@ namespace MidwayAtlas {
             // Never infer a prize from the expected number of coins alone.
             if(count>=8 && count+obscured.Count<=12)
                 foreach(int cell in obscured)if(Prizes[cell]!=Prize.Life)Prizes[cell]=Prize.Gold;
-            foreach(var q in readings.Values)q.Clear(); return count>=6 && count<=12;
+            CommitBooks(votes);
+            ClearVotes(); return count>=6 && count<=12;
         }
 
         // Summed area of the selected lid colour. A lid is a broad patch, not a lone bright pixel.
@@ -405,8 +487,9 @@ namespace MidwayAtlas {
                     if(locked[j] || Math.Abs(i%6-j%6)>1 || costs[i,j]<.08)continue;
                     // Both seats must clear together. Look for a transient lid
                     // between them, then for one or both to visibly reappear.
-                    int offset=i*40+(j-i)*5+4,run=0,longest=0;
-                    double peak=0,baseline=motion[motion.Count-1].Response[offset];
+                    int offset=i*40+(j-i)*5+4,run=0,longest=0,approach=0;
+                    var settled=motion[motion.Count-1].Response;
+                    double peak=0,baseline=settled[offset];
                     foreach(var frame in motion) {
                         var r=frame.Response;
                         // A hero can leave a bronze patch on one empty seat.
@@ -418,9 +501,17 @@ namespace MidwayAtlas {
                         if(!partial && (x>.26 || y>.26)){run=0;continue;}
                         longest=Math.Max(longest,++run);
                         peak=Math.Max(peak,r[offset]-baseline);
+                        // A narrow overlay can hide the exact crossing. Check
+                        // both neighbouring probes while both seats are empty.
+                        if(x<.2 && y<.2 && r[offset-2]-settled[offset-2]>.35 &&
+                           r[offset-1]-settled[offset-1]>.12)approach++;
                     }
                     bool same=Prizes[i]==Prizes[j] && Prizes[i]!=Prize.Unknown;
-                    if(longest<2 || longest*5<motion.Count || peak<(same?.035:.08))continue;
+                    // Only corroborate an already selected pair this way. Never
+                    // introduce a new swap without a visible midpoint pulse.
+                    bool covered=pairs[i]==j && costs[i,j]>.70 && margin[i]>.075 &&
+                        Math.Min(seat[i],seat[j])>.65 && approach>=3 && approach*4>=motion.Count;
+                    if(longest<2 || longest*5<motion.Count || (!covered && peak<(same?.035:.08)))continue;
                     double left=seat[i],right=seat[j];
                     if(Math.Max(left,right)<.55)continue;
                     if(a>=0)return false; // conflicting explanations

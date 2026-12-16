@@ -1,23 +1,25 @@
 # 迷乱奇境手册
 
 > [!WARNING]
-> **v1.1.1 测试版尚未经过真实游戏对局测试。**「神秘洗牌」仅做过离线录像回放和模拟验证，实际对局中可能漏标、误标或中断。实时辅助存在账号风险，请谨慎使用。
+> **「神秘洗牌」仍是实验功能，测试量不足，可能无法稳定识别。** 目前仅做过离线录像回放和本机自检，尚未进行真实对局测试。遮挡、掉帧或分辨率变化可能导致漏标、误标或跟踪中断。实时辅助存在账号风险，请谨慎使用。
 
 > **开发与上传声明**　本应用完全由 AI 独立开发。用户仅提出需求，未参与任何代码编写。源码提交、文件上传和版本发布也均由 AI 独立完成。
 
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
-**[下载 Windows 测试版 v1.1.1（未实战测试）](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.1.1-beta/Dota2-Midway-Handbook-v1.1.1-beta-Windows.zip)** · [预发布说明](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/tag/v1.1.1-beta)
+**[下载 Windows 正式版 v1.1.2](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.1.2/Dota2-Midway-Handbook-v1.1.2-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
 
-**[下载已发布的稳定版 v1.0.3](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.0.3/Dota2-Midway-Handbook-v1.0.3-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
+[旧版 v1.0.3（不含神秘洗牌）](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/tag/v1.0.3)
 
 解压下载的 ZIP，双击 `迷乱奇境手册.exe` 即可运行。程序使用 Windows 自带的 WPF 和 .NET Framework 4.x，无需启动 Dota 2。
 
 ![手册界面，查询水晶室女的装备池和古董配方](preview.png)
 
-## 测试版 v1.1.1 · 神秘洗牌
+## 正式版 v1.1.2 · 神秘洗牌
 
-打开顶部的「神秘洗牌」，点「模拟一次」试用。实战时先把 Dota 2 设为无边框窗口，保持洗牌页打开，在奖励出现前按 `Ctrl + Alt + F8` 启停。也可以点「开始识别」再切回游戏。七轮换位后，黄圈表示 500 金币，红圈表示额外生命。手动选择箱子。
+本版移除了模拟功能。洗牌页在待机时显示空箱位，确认换位结束后，手册和游戏浮层会同步标记三种奖励。已打开的箱子会清除标记。
+
+将 Dota 2 设为无边框窗口，打开手册顶部的「神秘洗牌」，在奖励出现前按 `Ctrl + Alt + F8` 启停。也可以点「开始识别」再切回游戏。七轮换位后，根据圈内标记手动选择箱子。青蓝圈「属性」表示属性书，红圈「+1」表示额外生命，黄圈「500」表示 500 金币。150 金币和无法确认的格子不标记。
 
 默认关闭采集。仅在启动后核对前台窗口和进程名，分析该窗口对应的屏幕区域。遮挡游戏的内容也会入画。仅在本机内存中处理，不保存或上传画面，不读写游戏内存或自动操作游戏。最多运行 90 秒，关闭洗牌页时停止。掉帧、遮挡、视角变化可能导致漏标或误标。尚未进行真实对局联调，实时辅助存在账号风险，请参阅 [Steam 订户协议第 4 节](https://store.steampowered.com/subscriber_agreement/?l=schinese#4)。
 
@@ -78,6 +80,6 @@ Get-Content .\qa\verification.txt -Encoding UTF8
 
 ## 数据范围
 
-v1.1.1 测试版继续使用 v1.0.3 的数据，对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
+v1.1.2 正式版继续使用 v1.0.3 的数据，对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
 
 本项目是非官方玩家工具。Dota 2 名称及游戏图像归 Valve 所有。可查阅[数据来源](data-sources.json)和[图标来源](image-sources.json)。

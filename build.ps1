@@ -35,7 +35,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $framework 'csc.exe'))) {
 $csc = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw 'The Windows .NET Framework 4.x C# compiler is required.' }
 
-foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShuffleDemo.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs','Catalog.json','Theme.xaml','app.ico','app.manifest') {
+foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs','Catalog.json','Theme.xaml','app.ico','app.manifest') {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing project input: $file" }
 }
 
@@ -66,7 +66,7 @@ foreach ($file in 'Catalog.json','Theme.xaml','app.ico') {
 foreach ($png in $icons) {
     $lines.Add('/resource:"' + $png.FullName + '",art.' + $png.Name)
 }
-foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShuffleDemo.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs') { $lines.Add('"' + (Join-Path $root $file) + '"') }
+foreach ($file in 'Atlas.cs','ShuffleCapture.cs','ShuffleEngine.cs','ShuffleLive.cs','ShufflePage.cs','ShuffleChecks.cs','ShotScanner.cs','ScanPage.cs','ScanTests.cs','Augments.cs','AugmentTests.cs','Collection.cs','CollectionStore.cs','CollectionTests.cs','Details.cs','Souvenirs.cs','Verify.cs') { $lines.Add('"' + (Join-Path $root $file) + '"') }
 
 [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($OutFile)) | Out-Null
 # A UTF-8 response file also avoids the command-line length limit on Windows.

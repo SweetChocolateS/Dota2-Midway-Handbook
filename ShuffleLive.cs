@@ -90,6 +90,21 @@ namespace MidwayAtlas {
 
     // The transparent window never activates, takes mouse input or sends input.
     internal sealed class ShuffleOverlay : Window {
+        // The board, legend and live overlay share the same three prize styles.
+        internal sealed class Marker {
+            internal readonly Prize Kind;
+            internal readonly string Name, Label;
+            internal readonly SolidColorBrush Tint;
+            internal Marker(Prize kind,string name,string label,Color tint) {
+                Kind=kind;Name=name;Label=label;
+                Tint=new SolidColorBrush(tint);Tint.Freeze();
+            }
+        }
+        internal static readonly Marker[] Markers={
+            new Marker(Prize.Gold,"500 金币","500",Color.FromRgb(255,216,68)),
+            new Marker(Prize.Life,"额外生命","+1",Color.FromRgb(255,100,114)),
+            new Marker(Prize.Attribute,"属性书","属性",Color.FromRgb(69,213,255))
+        };
         [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetStyle(IntPtr window,int index);
         [DllImport("user32.dll",EntryPoint="SetWindowLongW")] static extern int SetStyle(IntPtr window,int index,int value);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr order,int x,int y,int w,int h,uint flags);
@@ -134,21 +149,20 @@ namespace MidwayAtlas {
         }
         internal static void DrawMarks(Canvas layer,ShuffleGrid g,Prize[] marks) {
             for(int i=0;i<24;i++) {
-                bool heart=marks[i]==Prize.Life;
-                if(!heart && marks[i]!=Prize.Gold)continue;
+                var marker=Array.Find(Markers,m=>m.Kind==marks[i]);
+                if(marker==null)continue;
                 double s=g.ScaleY, r=g.Pitch[i]*.265;
-                var color=new SolidColorBrush(heart?Color.FromRgb(255,79,96):Color.FromRgb(255,216,68));
                 foreach(bool outline in new[]{true,false}) {
-                    var ring=new Ellipse{Width=2*r,Height=2*r,Stroke=outline?Brushes.Black:color,
+                    var ring=new Ellipse{Width=2*r,Height=2*r,Stroke=outline?Brushes.Black:marker.Tint,
                         StrokeThickness=(outline?3.5:2)*s,Opacity=outline ? .80 : 1};
                     Canvas.SetLeft(ring,g.X[i]-r);Canvas.SetTop(ring,g.Y[i]-r);
                     layer.Children.Add(ring);
                 }
-                var value=new TextBlock{Text=heart?"+1":"500",TextAlignment=TextAlignment.Center,
-                    Foreground=heart?Brushes.White:Brushes.Black,FontSize=10*s,FontWeight=FontWeights.Bold};
-                var label=new Border{Child=value,Width=26*s,Background=heart?
-                    new SolidColorBrush(Color.FromRgb(194,38,60)):color,CornerRadius=new CornerRadius(3*s)};
-                Canvas.SetLeft(label,g.X[i]-13*s);Canvas.SetTop(label,g.Y[i]+r-6*s);
+                var value=new TextBlock{Text=marker.Label,TextAlignment=TextAlignment.Center,
+                    FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Brushes.Black,
+                    FontSize=10*s,FontWeight=FontWeights.Bold};
+                var label=new Border{Child=value,Width=28*s,Background=marker.Tint,CornerRadius=new CornerRadius(3*s)};
+                Canvas.SetLeft(label,g.X[i]-14*s);Canvas.SetTop(label,g.Y[i]+r-6*s);
                 layer.Children.Add(label);
             }
         }

@@ -94,7 +94,7 @@ public partial class Atlas {
         Passed("逐位检查纪念品池及只看开局，验证切换英雄、头像跳转、名称搜索、空结果恢复与切回装备池。");
     }
     void ValidateData(){
-        Check(AppVersion=="1.1.1" && db.build==7035 && db.heroes.Length==31,"预期的客户端与英雄数");
+        Check(AppVersion=="1.1.2" && db.build==7035 && db.heroes.Length==31,"预期的客户端与英雄数");
         Check(db.heroes.Sum(h=>h.antiques.Length)==395 && db.heroes.Sum(h=>h.gear.Length)==469,"装备池");
         Check(db.items.Length==182 && db.items.Sum(i=>i.routes.Length)==130,"物品总数和配方路线数");
         Check(db.items.Where(i=>i.kind=="antique"||i.kind=="relicPart").Sum(i=>i.routes.Length)==38,"古董配方");

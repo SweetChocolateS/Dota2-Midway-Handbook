@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyInformationalVersion("1.1.1-beta")]
+[assembly: AssemblyVersion("1.1.2.0")]
+[assembly: AssemblyInformationalVersion("1.1.2")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -165,7 +165,7 @@ public partial class Atlas : Window {
         scanButton.Foreground=C(Teal);scanButton.BorderBrush=C("#436960");scanButton.Background=C("#213736");
         scanButton.ToolTip="导入游戏成就截图，查看未通关英雄和未收集物品  ·  Ctrl+V";
         shuffleButton=Btn("神秘洗牌",ShowShuffle,"神秘洗牌");
-        shuffleButton.Margin=M(0,0,8,0);shuffleButton.ToolTip="跟踪箱子换位，标记 500 金币和额外生命  ·  实验功能";
+        shuffleButton.Margin=M(0,0,8,0);shuffleButton.ToolTip="跟踪箱子换位，标记属性书、额外生命和 500 金币  ·  实验功能";
         actions.Children.Add(shuffleButton);actions.Children.Add(scanButton);actions.Children.Add(albumButton);
         pin=Btn("窗口置顶",()=>{Topmost=!Topmost;pin.Content=Topmost?"✓  已置顶":"窗口置顶";pin.Foreground=C(Topmost?Gold:White);});pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);var about=Btn("资料说明",About);about.Margin=M(8,0);actions.Children.Add(about);At(header,actions,0,1);
         headerBar=B(header,"#151D24");headerBar.BorderThickness=M(0,0,0,1);headerBar.BorderBrush=C(Line);At(root,headerBar);
