@@ -8,7 +8,8 @@ namespace MidwayAtlas {
         const BindingFlags Instance=BindingFlags.NonPublic | BindingFlags.Instance;
         static int count;
         static void Check(string name,int strong,int weak,double path,double flash,
-                          int duration,bool recover,bool equal,bool expected,double x=.02,double y=.02) {
+                          int duration,bool recover,bool equal,bool expected,double x=.02,double y=.02,
+                          bool trust=true,bool obscureSide=false) {
             var e=new ShuffleEngine(852,480);
             var t=typeof(ShuffleEngine);
             var ft=t.GetNestedType("PathFrame",BindingFlags.NonPublic);
@@ -35,6 +36,7 @@ namespace MidwayAtlas {
                     for(int k=0;k<5;k++) {
                         double val=empty?intensity:0;
                         if(k==4 && !known)val=empty?flash:0;
+                        if(obscureSide && k==2 && !known)val=intensity;
                         response[i*40+5+k]=val;
                     }
                 }
@@ -43,7 +45,7 @@ namespace MidwayAtlas {
             bool actual=(bool)t.GetMethod("Resolve",Instance).Invoke(e,null);
             if(actual!=expected)throw new Exception(name+" expected="+expected+" actual="+actual);
             if(actual && weak==1 && (e.LastPairs[2*strong]!=2*strong+1 ||
-                 e.Prizes[2*strong+1]!=Prize.Gold))throw new Exception(name+" swap not confirmed");
+                 e.Prizes[2*strong+1]!=(trust?Prize.Gold:Prize.Unknown)))throw new Exception(name+" swap confidence");
             count++;
             Console.WriteLine("PASS "+name);
         }
@@ -66,6 +68,10 @@ namespace MidwayAtlas {
             Check("partial overlay, one unmoving",9,1,.30,.21,5,true,false,false,.02,.64);
             Check("partial overlay, neither cleared",9,1,.30,.21,5,true,false,false,.18,.50);
             Check("partial overlay, weak path",9,1,.15,.21,5,true,false,false,.02,.50);
+            Check("covered midpoint, two clear approaches",9,1,.61,0,5,true,false,true);
+            Check("covered midpoint, poor return",9,1,.61,0,5,false,false,true,trust:false);
+            Check("covered midpoint, only one approach",9,1,.61,0,5,true,false,true,trust:false,obscureSide:true);
+            Check("covered midpoint, no selected pair",9,1,.50,0,5,true,false,false);
             Console.WriteLine(count+" motion checks passed");
         }
     }

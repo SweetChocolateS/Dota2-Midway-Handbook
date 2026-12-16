@@ -16,7 +16,7 @@ static class RevealChecks {
         var e=new ShuffleEngine(768,480);
         var observations=new List<double[]>();
         for(int t=0;t<48;t++) {
-            var v=new double[48];
+            var v=new double[96];
             for(int i=6;i<6+strong;i++)v[i]=150;
             draw(t,v);
             observations.Add(v);
@@ -38,6 +38,18 @@ static class RevealChecks {
         }
         return pixels;
     }
+    static Prize[] RotatingScene(bool turn,bool blue) {
+        var e=new ShuffleEngine(768,480);
+        var read=typeof(ShuffleEngine).GetMethod("ReadBooks",Hidden);
+        var field=typeof(ShuffleEngine).GetField("profiles",Hidden);
+        var grid=Array.Find((ShuffleGrid[])field.GetValue(e),g=>g.ScaleX==1);
+        var a=Scene(blue?34:40,44,blue?105:40);
+        var b=Scene(198,190,168);
+        // Keep just the second book in the top row.
+        for(int y=76;y<84;y++)for(int x=0;x<768;x++)
+            if(Math.Abs(x-grid.PrizeX[1])>5)Array.Clear(b,4*(y*768+x),4);
+        return Classify(12,(t,v)=>read.Invoke(e,new object[]{turn && t%8>=4?b:a,grid,50L*t,v}));
+    }
     public static void Main() {
         Check(Classify(11,(t,v)=>{if(t<7)v[1]=98;})[1]==Prize.Gold,"short visible interval");
         Check(Classify(11,(t,v)=>{if(t%7==0)v[1]=98;})[1]!=Prize.Gold,"isolated glints");
@@ -53,6 +65,20 @@ static class RevealChecks {
         Check(Classify(12,(t,v)=>{v[25]=t<14?170:48;})[1]!=Prize.Life,"single passing red effect");
         var redTie=Classify(12,(t,v)=>{v[44]=v[45]=t<16?270:47;});
         Check(redTie[20]!=Prize.Life && redTie[21]!=Prize.Life,"ambiguous hearts");
+        Check(Classify(12,(t,v)=>{v[48]=85;v[72]=5;})[0]==Prize.Attribute,"book at top");
+        Check(Classify(12,(t,v)=>{v[70]=85;v[94]=6;})[22]==Prize.Attribute,"book at bottom");
+        Check(Classify(12,(t,v)=>{if(t<3){v[48]=96;v[72]=6;}})[0]!=Prize.Attribute,"brief glint");
+        Check(Classify(12,(t,v)=>{v[48]=85;})[0]!=Prize.Attribute,"changing light without blue");
+        Check(Classify(12,(t,v)=>{v[48]=t<11?95:-1;v[72]=8;})[0]!=Prize.Attribute,"short history");
+        Check(Classify(12,(t,v)=>{v[48+7]=92;v[72+7]=8;})[7]==Prize.Gold,"do not replace gold");
+        Check(Classify(12,(t,v)=>{v[24]=220;v[48]=92;v[72]=8;})[0]==Prize.Life,"do not replace heart");
+        var many=Classify(12,(t,v)=>{for(int i=0;i<5;i++){v[48+i]=i<3?95:74;v[72+i]=5;}});
+        Check(Array.FindAll(many,p=>p==Prize.Attribute).Length==3 && many[3]!=Prize.Attribute &&
+            many[4]!=Prize.Attribute,"leave tied fourth and fifth unmarked");
+        Check(RotatingScene(false,true)[1]!=Prize.Attribute,"static cover");
+        Check(RotatingScene(true,false)[1]!=Prize.Attribute,"neutral flicker");
+        Check(RotatingScene(true,true)[1]==Prize.Attribute,"alternating cover and paper");
+        Check(Classify(12,(t,v)=>{})[1]!=Prize.Attribute,"never fill book by count");
         var books=Scene(173,160,100);
         var gold=Scene(160,120,30);
         var normal=Scene(247,192,40);

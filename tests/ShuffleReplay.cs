@@ -48,8 +48,8 @@ class ShuffleReplay {
                 }
                 if(engine.Stage==ShuffleStage.Ready) {
                     string board=string.Join("/",Enumerable.Range(0,4)
-                        .Select(r=>string.Concat(engine.Prizes.Skip(r*6).Take(6).Select(p=>"?GH."[(int)p]))));
-                    // Only gold and life draw a marker. An unknown is a miss
+                        .Select(r=>string.Concat(engine.Prizes.Skip(r*6).Take(6).Select(p=>"?GH.T"[(int)p]))));
+                    // Only gold, life and attributes draw a marker. An unknown is a miss
                     // when it covers a target, and a correct blank elsewhere.
                     if(truth!=null && board.Replace('?','.')!=truth[round])wrong++;
                     Console.WriteLine("Board  {0}    mismatches {1}",board,wrong);
