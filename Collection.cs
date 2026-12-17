@@ -64,8 +64,8 @@ public partial class Atlas {
     List<Collectible> visibleMarks=new List<Collectible>();
     List<HeroScore> scores=new List<HeroScore>();
 
-    void InitCollection(string directory){
-        storePath=directory??System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MidwayAtlas");
+    void InitCollection(){
+        storePath=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MidwayAtlas");
         collectionStore=new CollectionStore(storePath);
         collected=collectionStore.Load();
         foreach(var h in db.heroes){

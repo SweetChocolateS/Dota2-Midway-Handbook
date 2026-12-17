@@ -1,8 +1,11 @@
 ﻿/bin/
-/qa/
-/qa-shuffle/
 .vs/
 *.user
 *.suo
 *.pdb
 collection.json*
+/tests/
+/qa*/
+*Tests.cs
+*Checks.cs
+Verify.cs

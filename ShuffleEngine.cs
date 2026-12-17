@@ -29,6 +29,22 @@ namespace MidwayAtlas {
     internal enum Prize { Unknown, Gold, Life, Other, Attribute }
     internal enum ShuffleStage { Waiting, Reveal, Tracking, Ready, Lost }
 
+    // Keep the settled layout intact. A brief obstruction of the board must
+    // not end a result, even when several players open boxes at once.
+    internal sealed class ShuffleResultTimer {
+        internal const int MinimumMs=10000, MaximumMs=45000, BoardGoneMs=1500;
+        readonly long shownAt;
+        long absentSince=-1;
+        internal ShuffleResultTimer(long ms) { shownAt=ms; }
+        internal bool Expired(long ms,double boardLevel) {
+            long elapsed=ms-shownAt;
+            if(elapsed>=MaximumMs)return true;
+            if(boardLevel>=.13)absentSince=-1;
+            else if(absentSince<0)absentSince=ms;
+            return elapsed>=MinimumMs && absentSince>=0 && ms-absentSince>=BoardGoneMs;
+        }
+    }
+
     // One chest can stay put or exchange with a neighbour (including diagonally).
     // A bit in the frontier means a later square is already claimed by a pair.
     // Solve the whole board so that two crossing paths cannot claim the same box.
@@ -74,36 +90,62 @@ namespace MidwayAtlas {
 
     internal sealed class ShuffleEngine {
         internal const int Rounds=7;
+        // Round holds the number of completed swaps. On a 60 Hz replay the
+        // motion shortens from ~35 samples to ~11 after the third swap.
+        bool LateSwap { get { return Round>=3 && Round<Rounds; } }
+        internal int SampleInterval {
+            get {
+                if(Stage==ShuffleStage.Waiting)return 110;
+                if(Stage==ShuffleStage.Ready)return 64;
+                return Stage==ShuffleStage.Tracking && LateSwap?12:16;
+            }
+        }
         internal ShuffleStage Stage {get;private set;}
         internal int Round {get;private set;}
         internal string Status {get;private set;}
         internal ShuffleGrid Grid {get;private set;}
         internal Prize[] Prizes {get;private set;}
-        internal readonly bool[] Opened = new bool[24];
+        // Kept out of Prizes so a guess can never corroborate a later swap.
+        internal Prize[] TentativePrizes {get;private set;}
+        ShuffleResultTimer resultTimer;
         internal int[] LastPairs {get;private set;}
         internal double[] Margins {get;private set;}
         internal string PathReport {get;private set;}
-        internal bool Partial {get;private set;}
-        int paired,captured;
+        internal string PathDetail {get;private set;}
+        internal string PartialReport {get;private set;}
+        internal string ResultSummary {get;private set;}
+        readonly int[] samplesByRound=new int[Rounds], targetsByRound=new int[Rounds], pairsByRound=new int[Rounds];
+        readonly int[] tentativeByRound=new int[Rounds];
+        int paired,captured,repeats,confirmedCount;
+        int verifiedCount;
+        const int MinLocalPairs=3, MaxLocalGapMs=65;
+        int weakPair,missedSeat,missedApproach,missedCentre,missedReturn;
+        bool interruptedReview, fastReview;
+        long longestGap,longestHold;
         double quality;
         double[,] pendingPaths;
         readonly double[] landingPeaks=new double[24];
+        // Only the sampled colours, never the image. Keep these separate from
+        // motion so that the end of one swap can't extend into the next one.
+        readonly List<PathFrame> landing=new List<PathFrame>();
         long landed;
         readonly int[] integral;
-        readonly int w,h,mapHeight;
+        readonly int w,h,mapHeight,mapLeft,mapRight,mapTop,mapBottom;
+        internal int Left {get{return mapLeft;}}
+        internal int Right {get{return mapRight;}}
+        internal int Top {get{return mapTop;}}
+        internal int Bottom {get{return mapBottom;}}
         // At night gold is still saturated, but the lids turn grey-violet.
         // Use a separate, persistent reveal signal before selecting that palette.
         bool dim;
         long dimSince=-1;
         int normalFrames;
-        readonly bool[] visible=new bool[24];
         readonly ShuffleGrid[] profiles;
         readonly double[] gold=new double[24], life=new double[24], seat=new double[24];
         readonly Dictionary<ShuffleGrid,List<double[]>> readings=new Dictionary<ShuffleGrid,List<double[]>>();
         readonly Dictionary<ShuffleGrid,Queue<BookFrame>> bookHistory=new Dictionary<ShuffleGrid,Queue<BookFrame>>();
         readonly List<PathFrame> motion=new List<PathFrame>();
-        readonly long[] missing=new long[24];
-        long last=-1, start, stable, moved, ready, lastReveal, lastVote=-100;
+        long last=-1, start, stable, moved, lastReveal, lastVote=-100;
         double seatedLevel;
         long seatedSince=-1;
         internal ShuffleEngine(int width,int height) {
@@ -118,11 +160,23 @@ namespace MidwayAtlas {
                 if(!grids.Exists(g=>Math.Abs(g.ScaleX*768-widthHint)<w*.012))grids.Add(new ShuffleGrid(w,h,widthHint));
             }
             profiles=grids.ToArray();
+            // All path probes interpolate between lid centres and use a
+            // smaller radius than a seat. Bound their union once, including
+            // every projection tried while the board is being located.
+            mapLeft=w;mapRight=0;mapTop=mapHeight;mapBottom=0;
             foreach(var profile in profiles) {
+                for(int i=0;i<24;i++) {
+                    double rx=profile.Pitch[i]*.092,ry=rx*.72*profile.ScaleY/profile.ScaleX;
+                    mapLeft=Math.Min(mapLeft,Math.Max(0,(int)Math.Floor(profile.X[i]-rx)));
+                    mapRight=Math.Max(mapRight,Math.Min(w,(int)Math.Ceiling(profile.X[i]+rx)));
+                    mapTop=Math.Min(mapTop,Math.Max(0,(int)Math.Floor(profile.Y[i]-ry)));
+                    mapBottom=Math.Max(mapBottom,Math.Min(mapHeight,(int)Math.Ceiling(profile.Y[i]+ry)));
+                }
                 readings[profile]=new List<double[]>();
                 bookHistory[profile]=new Queue<BookFrame>();
             }
             Prizes=new Prize[24];
+            TentativePrizes=new Prize[24];
             Status="等待奖励亮出";
         }
 
@@ -204,24 +258,21 @@ namespace MidwayAtlas {
                 Status="已合箱  ·  等待换位";return;
             }
             if(Stage==ShuffleStage.Ready) {
-                if(ms-ready>45000 || level<.13) {Fail("本轮已结束");return;}
-                for(int i=0;i<24;i++) {
-                    if(seat[i]>.24) { visible[i]=true;missing[i]=0; }
-                    else if(dim && !visible[i])continue;
-                    else if(missing[i]==0)missing[i]=ms;
-                    else if(ms-missing[i]>=300)Opened[i]=true;
-                }
+                if(resultTimer.Expired(ms,level))Fail("本轮已结束");
                 return;
             }
             if(ms-start>35000 || (motion.Count==0 && ms-stable>4200)) {
                 Fail("未能确认连续换位，本轮不标记");return;
             }
             // The first high board average can precede the last diagonal
-            // landing. Recheck only the seats, never join two moves together.
+            // landing. Check the seats and the background between them.
             if(pendingPaths!=null) {
                 if(level<seatedLevel*.73){PathFailure();return;}
                 for(int i=0;i<24;i++)landingPeaks[i]=Math.Max(landingPeaks[i],seat[i]);
-                if(ms-landed<80)return;
+                if(ms>landing[landing.Count-1].Time)landing.Add(Evidence(ms));
+                // The longest diagonal can still be descending when most
+                // of the board has settled. Never extend a fast swap.
+                if(ms-landed<(DenseCandidate()?120:80))return;
                 Array.Copy(landingPeaks,seat,24);
                 if(!KeepCertain(pendingPaths)){PathFailure();return;}
                 FinishRound(ms);return;
@@ -230,8 +281,16 @@ namespace MidwayAtlas {
                 if(level>seatedLevel*.73) {
                     seatedLevel=Math.Max(seatedLevel*.996,level);
                     if(Round==Rounds && ms-stable>490) {
-                        Stage=ShuffleStage.Ready;ready=ms;
-                        Status=Partial?"换位结束  ·  未确认的位置已留空":"换位结束  ·  已标出可信位置";
+                        Stage=ShuffleStage.Ready;resultTimer=new ShuffleResultTimer(ms);
+                        string counts="实线确认 "+targetsByRound[Rounds-1]+"  ·  虚线推测 "+tentativeByRound[Rounds-1];
+                        Status="换位结束  ·  "+counts;
+                        ResultSummary="完成 7 / 7 轮  ·  "+counts+"\n"+
+                            "逐轮有效采样  "+String.Join("   ",samplesByRound)+"\n"+
+                            "逐轮候选对数  "+String.Join("   ",pairsByRound)+"\n"+
+                            "逐轮实线确认  "+String.Join("   ",targetsByRound)+"\n"+
+                            "逐轮虚线推测  "+String.Join("   ",tentativeByRound)+"\n"+
+                            "末轮采样 "+captured+" 帧  ·  最长间隔 "+longestGap+" ms"+
+                            (PartialReport==null?"":"\n"+PartialReport);
                     }
                     return;
                 }
@@ -249,6 +308,7 @@ namespace MidwayAtlas {
             captured=motion.Count;
             if(!Resolve()){
                 if(pendingPaths!=null){
+                    landing.Add(Evidence(ms));
                     Array.Copy(seat,landingPeaks,24);landed=ms;return;
                 }
                 PathFailure();return;
@@ -257,11 +317,31 @@ namespace MidwayAtlas {
         }
         void PathFailure() {
             PathReport="第 "+(Round+1)+" 轮 · "+paired+"/10 对 · "+captured+" 帧 · "+Math.Round(100*quality)+" 分";
-            Fail("第 "+(Round+1)+" 轮换位路径不清，本轮不标记");
+            string why=pendingPaths==null?"换位轨迹不足":
+                confirmedCount<0?"箱子还没停稳，画面再次变化":
+                confirmedCount<6?"仅确认 "+confirmedCount+" 对，轨迹不足":
+                interruptedReview && captured-repeats<(LateSwap?8:12)?"有效采样不足":
+                interruptedReview?"采样不连续或换位时长异常":
+                verifiedCount>=0 && verifiedCount<MinLocalPairs?"双向复核不足 "+MinLocalPairs+" 对":"没有可追踪的奖励";
+            string counts="候选 "+paired+" 对"+(confirmedCount>=0?"  ·  确认 "+confirmedCount+" 对":"")+
+                (verifiedCount>=0?"  ·  双向通过 "+verifiedCount+" 对":"");
+            string rejected=verifiedCount<0?"":"\n未通过  ·  配对 "+weakPair+"  靠近 "+missedApproach+
+                "  交叉 "+missedCentre+"  分开 "+missedReturn+"  落座 "+missedSeat;
+            long span=motion.Count==0?0:motion[motion.Count-1].Time-motion[0].Time;
+            PathDetail=counts+rejected+"\n"+
+                "有效采样 "+(captured-repeats)+" 帧  ·  动作跨度 "+span+" ms\n"+
+                "轨迹采样重复 "+repeats+" 次  ·  最长连续重复 "+longestHold+" ms\n"+
+                "最长采样间隔 "+longestGap+" ms  ·  分析尺寸 "+w+" × "+h;
+            Fail("第 "+(Round+1)+" 轮"+why+"，停止标记");
         }
         void FinishRound(long ms) {
-            motion.Clear();pendingPaths=null;stable=ms;Round++;
-            Status="已跟踪 "+Round+" / "+Rounds+" 轮"+(Partial?"  ·  不确定位置留空":"");
+            samplesByRound[Round]=captured-repeats;
+            pairsByRound[Round]=paired;
+            int solid=targetsByRound[Round]=Array.FindAll(Prizes,IsTarget).Length;
+            int dashed=tentativeByRound[Round]=Array.FindAll(TentativePrizes,IsTarget).Length;
+            motion.Clear();landing.Clear();pendingPaths=null;stable=ms;Round++;
+            if(solid+dashed==0){Fail("已无可追踪的奖励，停止标记");return;}
+            Status="已跟踪 "+Round+" / "+Rounds+" 轮  ·  确认 "+solid+"  ·  推测 "+dashed;
         }
 
         int ReadPrizes(byte[] px,ShuffleGrid g,out int dimHits) {
@@ -435,9 +515,9 @@ namespace MidwayAtlas {
         // Summed area of the selected lid colour. A lid is a broad patch, not a lone bright pixel.
         void BuildMap(byte[] px) {
             int k=w+1;
-            for(int y=0;y<mapHeight;y++) {
-                int sum=0,at=(y+1)*k+1,p=4*y*w;
-                for(int x=0;x<w;x++,at++,p+=4) {
+            for(int y=mapTop;y<mapBottom;y++) {
+                int sum=0,at=(y+1)*k+1+mapLeft,p=4*(y*w+mapLeft);
+                for(int x=mapLeft;x<mapRight;x++,at++,p+=4) {
                     int b=px[p],g=px[p+1],r=px[p+2];
                     if(dim ? r>51 && r<139 && g>=35 && b>=42 && r>g+1 && r<g+30 && b<g+22 && g<b+10
                            : r>65 && r<241 && r>g+6 && 100*r<165*g && g>b+5 && 10*g<21*b+40)sum++;
@@ -464,6 +544,9 @@ namespace MidwayAtlas {
         sealed class PathFrame {
             internal long Time;
             internal readonly double[] Response=new double[24*8*5];
+            // Keep the weaker of the two sides at 26% and 42% of each path.
+            // An object on just one side can light up the average on its own.
+            internal readonly double[] Both=new double[24*8*2];
         }
         PathFrame Evidence(long ms) {
             var f=new PathFrame{Time=ms};
@@ -471,9 +554,12 @@ namespace MidwayAtlas {
                 f.Response[i*40]=seat[i];
                 for(int j=i+1;j<=Math.Min(23,i+7);j++) {
                     if(Math.Abs(j%6-i%6)>1)continue;
+                    int edge=i*8+(j-i);
                     for(int k=0;k<5;k++) {
                         double p=.18+.08*k;
-                        f.Response[i*40+(j-i)*5+k]=(OnPath(i,j,p)+OnPath(j,i,p))*.5;
+                        double a=OnPath(i,j,p),b=OnPath(j,i,p);
+                        f.Response[edge*5+k]=(a+b)*.5;
+                        if(k==1 || k==3)f.Both[edge*2+k/2]=Math.Min(a,b);
                     }
                 }
             }
@@ -559,53 +645,308 @@ namespace MidwayAtlas {
         // or a one-frame flash is not evidence of a particular exchange.
         bool Crossing(int i,int j) {
             if(Math.Min(seat[i],seat[j])<.46)return false;
-            int p=i*40+(j-i)*5, vacant=0;
-            double peak=0,approach=0;
+            int p=i*40+(j-i)*5, vacant=0,high=0;
+            double peak=0,approach=0,nearMin=1,nearMax=0;
+            long firstHigh=-1,lastHigh=-1;
             foreach(var f in motion) {
                 var r=f.Response;
                 if(Math.Max(r[i*40],r[j*40])>.50 || r[i*40]+r[j*40]>.69)continue;
                 vacant++;
+                double near=Math.Max(r[p],r[p+1]);
+                nearMin=Math.Min(nearMin,near);nearMax=Math.Max(nearMax,near);
+                if(r[p+4]>=.36) {
+                    if(firstHigh<0)firstHigh=f.Time;
+                    lastHigh=f.Time;high++;
+                }
                 peak=Math.Max(peak,r[p+4]);
-                approach=Math.Max(approach,Math.Max(r[p],r[p+1])-r[p+4]);
+                approach=Math.Max(approach,near-r[p+4]);
             }
-            return vacant>=2 && peak>=.42 && approach>=.18 &&
+            // Two glimpses either side of a brief occlusion can be enough
+            // when the approach probes also moved. Reject isolated flashes.
+            bool sustained=high>=3 || (high==2 && lastHigh-firstHigh>=30 && nearMax-nearMin>=.18);
+            return vacant>=2 && sustained && peak>=.42 && approach>=.18 &&
                    peak-motion[motion.Count-1].Response[p+4]>=.24;
+        }
+
+        // A faint lid may not reach the usual absolute peak. Require an
+        // ordered sweep across the probes, not just a flash at the midpoint.
+        // Evaluate only pairs already chosen by the board-wide solver.
+        bool SweptPath(int i,int j) {
+            if(motion.Count<10 || longestHold>=120 || longestGap>=120 ||
+                Math.Min(seat[i],seat[j])<.50)return false;
+            int p=i*40+(j-i)*5;
+            double background=motion[motion.Count-1].Response[p+4];
+            if(landing.Count!=0) {
+                int settled=0;
+                background=0;
+                foreach(var f in landing) {
+                    var a=f.Response;
+                    if(Math.Min(a[i*40],a[j*40])<.50)continue;
+                    settled++;
+                    background=Math.Max(background,a[p+4]);
+                }
+                if(settled<2)return false;
+            }
+            int before=0,centre=0,after=0;
+            long first=-1,lastCentre=-1;
+            double maxOuter=0;
+            foreach(var f in motion) {
+                var r=f.Response;
+                if(Math.Max(r[i*40],r[j*40])>.30)continue;
+                double outer=Math.Max(r[p],r[p+1]),middle=r[p+4];
+                if(outer>=.27 && outer-middle>=.18) {
+                    if(centre==0) {
+                        before++;maxOuter=Math.Max(maxOuter,outer);
+                    } else if(centre>=3 && f.Time-lastCentre>=25)after++;
+                } else if(before>=2 && middle>=.32 && middle-background>=.24 &&
+                          middle-outer>=.13 && maxOuter-outer>=.13 && r[p+3]>=.14) {
+                    if(first<0)first=f.Time;
+                    centre++;lastCentre=f.Time;after=0;
+                }
+            }
+            return centre>=3 && lastCentre-first>=30 && after>=2;
         }
 
         // Retry an incomplete fit using the first observation of each distinct
         // position. A long series of identical reads must not outweigh motion.
-        bool CollapseRepeats() {
-            if(motion.Count<8)return false;
+        List<PathFrame> DistinctMotion() {
             var kept=new List<PathFrame>();
+            longestGap=longestHold=0;
+            long previous=moved;
             foreach(var sample in motion) {
+                longestGap=Math.Max(longestGap,sample.Time-previous);
+                previous=sample.Time;
                 if(kept.Count>0) {
                     double[] a=kept[kept.Count-1].Response,b=sample.Response;
                     int k=0;
                     while(k<a.Length && a[k]==b[k])k++;
-                    if(k==a.Length)continue;
+                    if(k==a.Length) {
+                        longestHold=Math.Max(longestHold,sample.Time-kept[kept.Count-1].Time);
+                        continue;
+                    }
                 }
                 kept.Add(sample);
             }
-            if(motion.Count-kept.Count<2 || kept.Count<6 || kept.Count*2<motion.Count)return false;
-            motion.Clear();motion.AddRange(kept);
-            return true;
+            repeats=motion.Count-kept.Count;
+            return kept;
         }
 
         bool Resolve() {
-            paired=0;quality=0;
+            paired=0;quality=0;confirmedCount=verifiedCount=-1;
+            weakPair=missedSeat=missedApproach=missedCentre=missedReturn=0;
+            interruptedReview=fastReview=false;
+            var kept=DistinctMotion();
             double[,] costs;
             if(Fit(out costs))return true;
-            if(CollapseRepeats() && Fit(out costs))return true;
+            if((repeats>=2 || (LateSwap && repeats>0)) && kept.Count>=6 && kept.Count*2>=motion.Count) {
+                // Repeated frames must not get to vote for the same crossing.
+                motion.Clear();motion.AddRange(kept);
+                if(Fit(out costs))return true;
+            }
             if(paired>=8 && paired<10 && quality>=.45 && motion.Count>=6)
                 pendingPaths=costs;
             return false;
         }
 
+        static bool IsTarget(Prize prize) {
+            return prize==Prize.Gold || prize==Prize.Life || prize==Prize.Attribute;
+        }
+
+        // Commit both layers once per accepted round. A clear path can carry a
+        // previous estimate forward, but cannot restore its lost provenance.
+        bool CommitPaths(Prize[] next,int[] routes,bool partial) {
+            var estimates=new Prize[24];
+            for(int to=0;to<24;to++) {
+                int from=routes[to];
+                if(from<0 || routes[from]!=to || next[to]!=Prize.Unknown)continue;
+                Prize reward=Prizes[from]==Prize.Unknown?TentativePrizes[from]:Prizes[from];
+                if(IsTarget(reward))estimates[to]=reward;
+            }
+            if(partial && !Array.Exists(next,IsTarget) && !Array.Exists(estimates,IsTarget))return false;
+            Prizes=next;TentativePrizes=estimates;
+            return true;
+        }
+
+        // For an incomplete fit the solver leaves 6 or 8 self-links, including
+        // the obscured exchange(s). Never carry them all forward as stationary.
+        // Look only at unclaimed neighbours that visibly vacated together.
+        bool PossibleExchange(int i,int j) {
+            if(Math.Abs(i%6-j%6)>1 || Math.Abs(i/6-j/6)>1)return false;
+            int vacant=0;
+            foreach(var f in motion)if(Math.Max(f.Response[40*i],f.Response[40*j])<.27)vacant++;
+            return vacant>=Math.Max(2,motion.Count/5);
+        }
+        int[] ProjectPartial(int[] confirmed,double[,] costs) {
+            var routes=(int[])LastPairs.Clone();
+            var left=new List<int>();
+            for(int i=0;i<24;i++)if(routes[i]==i && confirmed[i]<0) {
+                routes[i]=-1;
+                int absent=0;
+                foreach(var f in motion)if(f.Response[40*i]<.27)absent++;
+                if(absent>=Math.Max(2,motion.Count/5))left.Add(i);
+            }
+            if(left.Count!=2*(10-paired))return routes;
+            // At most four departures. Compare all disjoint pairings. A tie
+            // without any directional evidence gives no preferred location.
+            int a=left[0],winner=-1;
+            double best=-1,second=-1;
+            for(int k=1;k<left.Count;k++) {
+                int b=left[k];
+                if(!PossibleExchange(a,b))continue;
+                double score=costs[a,b];
+                if(left.Count==4) {
+                    int c=left[k==1?2:1],d=left[k==3?2:3];
+                    if(!PossibleExchange(c,d))continue;
+                    score+=costs[c,d];
+                }
+                if(score>best){second=best;best=score;winner=k;}
+                else second=Math.Max(second,score);
+            }
+            if(winner<0 || best-second<.02)return routes;
+            int partner=left[winner];
+            routes[a]=partner;routes[partner]=a;
+            left.RemoveAt(winner);left.RemoveAt(0);
+            if(left.Count==2){routes[left[0]]=left[1];routes[left[1]]=left[0];}
+            // Only after accounting for every departure can a remaining
+            // continuously occupied seat supply a tentative stationary path.
+            for(int i=0;i<24;i++)if(routes[i]<0 && costs[i,i]>=.34 && seat[i]>=.30 &&
+                !motion.Exists(f=>f.Response[i*40]<.27))routes[i]=i;
+            return routes;
+        }
+
+        // A late swap can last only ~0.2 s. Count distinct samples and check
+        // the time between them, including the transition to settled seats.
+        // A repeated sample followed by a gap must not hide a long pause.
+        bool ContinuousShortSwap() {
+            if(!LateSwap || motion.Count<8 || motion.Count>16 ||
+               motion.Count!=captured-repeats || longestGap>55 || longestHold>55)return false;
+            long previous=motion[0].Time;
+            long span=motion[motion.Count-1].Time-previous;
+            if(span<100 || span>360)return false;
+            for(int k=1;k<motion.Count;k++) {
+                long now=motion[k].Time;
+                if(now<=previous || now-previous>55)return false;
+                previous=now;
+            }
+            foreach(var frame in landing) {
+                if(frame.Time<=previous || frame.Time-previous>55)return false;
+                previous=frame.Time;
+            }
+            return true;
+        }
+
+        // For a sparse board, recheck each *already confirmed* exchange.
+        // A pair has to move in from both ends, cross, move out again and
+        // settle together. Maxima from different landing frames are unsafe.
+        bool BilateralPath(int i,int j,bool relative=false) {
+            int edge=i*8+(j-i),mid=edge*5+4,near=edge*2;
+            long firstSeat=-1,lastSeat=-1;
+            double floor=0;
+            // A far-side lid at night may fill only a third of its seat.
+            // Require both to be present together, through the final frame.
+            double left=.50,right=.50;
+            if(relative) {
+                var end=landing[landing.Count-1].Response;
+                if(end[i*40]<Math.Max(.29,seat[i]*.75) || end[j*40]<Math.Max(.29,seat[j]*.75))return false;
+                left=Math.Max(.23,seat[i]*.40);
+                right=Math.Max(.23,seat[j]*.40);
+            }
+            foreach(var f in landing) {
+                var r=f.Response;
+                if(r[i*40]<left || r[j*40]<right){firstSeat=lastSeat=-1;continue;}
+                if(firstSeat<0)firstSeat=f.Time;
+                lastSeat=f.Time;
+                floor=Math.Max(floor,r[mid]);
+            }
+            if(firstSeat<0 || lastSeat-firstSeat<30){missedSeat++;return false;}
+            int before=0,centre=0,after=0;
+            double approach=0,lowest=1,departure=0,highest=0;
+            long first=-1,lastCentre=-1,previous=-1;
+            int minimumCentre=fastReview?2:3;
+            foreach(var f in motion) {
+                if(previous>=0 && f.Time-previous>155){interruptedReview=true;return false;}
+                previous=f.Time;
+                var r=f.Response;
+                if(Math.Max(r[i*40],r[j*40])>.30)continue;
+                double outer=f.Both[near],inner=f.Both[near+1],peak=r[mid];
+                // Even the brighter side has to dim at the crossing. Static
+                // clutter at both ends plus a central flash is not a swap.
+                double brighter=2*r[edge*5+1]-outer;
+                if(outer>=.32 && outer-peak>=.18 && outer-inner>=.12) {
+                    if(centre==0){before++;approach=Math.Max(approach,outer);}
+                    else if(centre>=minimumCentre && f.Time-lastCentre>=(fastReview?14:25) && outer-lowest>=.18) {
+                        after++;departure=Math.Max(departure,outer);
+                    }
+                } else if(before>=(fastReview?1:2) && peak>=.40 && peak-floor>=.24 &&
+                          inner>=.26 && peak-brighter>=.15 && approach-brighter>=.18) {
+                    if(first<0)first=f.Time;
+                    lowest=Math.Min(lowest,brighter);
+                    highest=Math.Max(highest,peak);
+                    centre++;lastCentre=f.Time;after=0;departure=0;
+                }
+            }
+            // Allow one brief outer phase only with a strong, sustained
+            // crossing and a second observation on the opposite phase.
+            bool strong=fastReview && centre>=3 && lastCentre-first>=28 && highest>=.56 &&
+                approach>=.50 && departure>=.50 && before+after>=3;
+            if(before<(strong?1:2)){missedApproach++;return false;}
+            if(centre<minimumCentre || lastCentre-first<(fastReview?14:30)){missedCentre++;return false;}
+            if(after<(strong?1:2)){missedReturn++;return false;}
+            return true;
+        }
+
+        bool DenseCandidate() {
+            return dim && paired==9 && captured-repeats>=20 && longestGap<=65 && longestHold<=65 &&
+                   motion.Count>=20 && motion[motion.Count-1].Time-motion[0].Time>=400;
+        }
+
+        // Recover evidence lost to a fixed landing threshold on dim boards.
+        // A pair count never supplies a missing path. All nine selected pairs
+        // must pass the two-sided sweep, and the other six seats must split
+        // into four continuously visible lids and two definite departures.
+        bool ReviewDimBoard(double[,] costs) {
+            if(!DenseCandidate() || landing.Count<2)return false;
+            long previous=motion[motion.Count-1].Time;
+            foreach(var f in landing) {
+                if(f.Time<=previous || f.Time-previous>65)return false;
+                previous=f.Time;
+            }
+            var confirmed=(int[])LastPairs.Clone();
+            int stationary=0,departed=0;
+            for(int i=0;i<24;i++) {
+                int j=confirmed[i];
+                if(j<i)continue;
+                if(i!=j) {
+                    if(costs[i,j]<.66 || Margins[i]<.32 || !BilateralPath(i,j,true))return false;
+                } else {
+                    int clear=0;
+                    double low=1;
+                    foreach(var f in motion) {
+                        double v=f.Response[i*40];
+                        low=Math.Min(low,v);
+                        if(v<.18)clear++;
+                    }
+                    if(clear>=motion.Count/5) {
+                        departed++;confirmed[i]=-1;
+                    } else if(Margins[i]>=.50 && costs[i,i]>=.38 && seat[i]>=.38 &&
+                              low>=Math.Max(.34,seat[i]*.70))stationary++;
+                    else return false;
+                }
+            }
+            if(stationary!=4 || departed!=2)return false;
+            var next=new Prize[24];
+            for(int i=0;i<24;i++)if(confirmed[i]>=0)next[i]=Prizes[confirmed[i]];
+            if(!CommitPaths(next,ProjectPartial(confirmed,costs),true))return false;
+            PartialReport="第 "+(Round+1)+" 轮 · 暗色箱盖双向通过 "+paired+" 对";
+            LastPairs=confirmed;
+            return true;
+        }
+
         // Local occlusion needn't erase the other positions.
-        // Propagate only well separated paths with direct motion evidence.
-        // An unaccounted-for slot is NOT a stationary chest. Once discarded,
-        // its prize remains unknown even if later rounds are perfectly clear.
+        // Only paths with direct evidence enter the confirmed layer.
         bool KeepCertain(double[,] costs) {
+            if(ReviewDimBoard(costs))return true;
+            missedSeat=missedApproach=missedCentre=missedReturn=0;
             var next=new Prize[24];
             var confirmed=new int[24];
             for(int i=0;i<24;i++)confirmed[i]=-1;
@@ -617,7 +958,8 @@ namespace MidwayAtlas {
                     if(costs[i,i]<.58 || seat[i]<.5 || motion.Exists(f=>f.Response[i*40]<.30))continue;
                     idle++;
                 } else {
-                    if(costs[i,j]<.66 || !Crossing(i,j))continue;
+                    if(!(costs[i,j]>=.66 && Crossing(i,j)) &&
+                       !(costs[i,j]>=.56 && Margins[i]>=.32 && SweptPath(i,j)))continue;
                     exchanges++;
                 }
                 confirmed[i]=j;confirmed[j]=i;
@@ -626,9 +968,41 @@ namespace MidwayAtlas {
             if(idle>4)for(int i=0;i<24;i++)if(confirmed[i]==i) {
                 confirmed[i]=-1;next[i]=Prize.Unknown;
             }
-            if(exchanges<8 || !Array.Exists(next,p=>p==Prize.Gold || p==Prize.Life || p==Prize.Attribute))
-                return false;
-            LastPairs=confirmed;Prizes=next;Partial=true;
+            confirmedCount=exchanges;
+            if(exchanges<6)return false;
+            if(exchanges<8) {
+                fastReview=ContinuousShortSwap();
+                if((!fastReview && captured-repeats<12) || longestGap>=120 || longestHold>155) {
+                    interruptedReview=true;return false;
+                }
+                verifiedCount=0;
+                for(int i=0;i<24;i++) {
+                    int j=confirmed[i];
+                    if(j<=i)continue;
+                    if(costs[i,j]<.66 || Margins[i]<.32)weakPair++;
+                    else if(BilateralPath(i,j)){verifiedCount++;continue;}
+                    confirmed[i]=confirmed[j]=-1;
+                    next[i]=next[j]=Prize.Unknown;
+                }
+                if(verifiedCount<MinLocalPairs)return false;
+                if(verifiedCount<6 || fastReview) {
+                    // With few corroborated exchanges, a persistent patch over
+                    // a vacated seat can look stationary. Carry only the closed
+                    // pairs whose two trajectories were actually observed.
+                    if(longestGap>MaxLocalGapMs || longestHold>MaxLocalGapMs ||
+                       interruptedReview) {
+                        interruptedReview=true;return false;
+                    }
+                    for(int i=0;i<24;i++)if(confirmed[i]==i) {
+                        confirmed[i]=-1;next[i]=Prize.Unknown;
+                    }
+                }
+                exchanges=verifiedCount;
+            }
+            if(!CommitPaths(next,ProjectPartial(confirmed,costs),true))return false;
+            PartialReport="第 "+(Round+1)+" 轮 · 候选 "+paired+" 对 · "+
+                (verifiedCount>=0?(fastReview?"快速双向通过 ":"双向通过 "):"保留 ")+exchanges+" 对";
+            LastPairs=confirmed;
             return true;
         }
 
@@ -644,23 +1018,43 @@ namespace MidwayAtlas {
                 for(int j=i+1;j<=Math.Min(23,i+7);j++) {
                     if(Math.Abs(j%6-i%6)>1)continue;
                     double sum=0,weight=0;
-                    int start=-1,end=-1;
+                    int start=-1,end=-1,vacant=0,lit=0,localized=0;
+                    double low=1,high=-1;
+                    int edge=i*8+(j-i);
                     for(int a=0;a<motion.Count;a++) {
                         var r=motion[a].Response;
                         if(r[i*40]+r[j*40]<.74) {
                             if(start<0)start=a;
                             end=a;
                         }
+                        if(Math.Max(r[i*40],r[j*40])<.27) {
+                            double side=r[edge*5+1];
+                            if(side>.18) {
+                                lit++;
+                                // A lid can still move across the outer probe
+                                // even when the next probe stays saturated.
+                                double slope=side-r[edge*5];
+                                low=Math.Min(low,slope);high=Math.Max(high,slope);
+                                if(Math.Abs(side-r[edge*5+3])>.10)localized++;
+                            }
+                            vacant++;
+                        }
                     }
                     if(end<=start)continue;
+                    // A localized patch at a quarter of the path must move.
+                    // Allow brief flicker: a few empty frames do not turn
+                    // stationary clutter into a real approach and return.
+                    if(vacant>=5 && lit*5>=vacant*4 && localized*2>=vacant && high-low<.18)continue;
+                    // Diagonals share their midpoint. Without any approach
+                    // there is no evidence for a second, hidden diagonal.
+                    if(vacant>=5 && (j-i==5 || j-i==7) && lit==0)continue;
                     long first=motion[start].Time;
                     double interval=Math.Max(1,motion[end].Time-first);
                     for(int a=start;a<=end;a++) {
                         var f=motion[a];
                         double t=(f.Time-first)/interval;
                         int k=Math.Min(4,(int)Math.Round(1+6*Math.Min(t,1-t)));
-                        int offset=i*40+(j-i)*5;
-                        double v=f.Response[offset+k];
+                        double v=f.Response[edge*5+k];
                         double wgt=Math.Max(.08,1-.65*(f.Response[i*40]+f.Response[j*40]));
                         sum+=wgt*v;
                         weight+=wgt;
@@ -706,7 +1100,7 @@ namespace MidwayAtlas {
             }
             paired=movedCount/2;quality=total/24;
             if(movedCount!=20 || total/24<.45)return false;
-            Prizes=next;return true;
+            return CommitPaths(next,pairs,false);
         }
     }
 }

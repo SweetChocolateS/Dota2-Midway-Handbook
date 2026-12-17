@@ -14,17 +14,20 @@ namespace MidwayAtlas {
     internal sealed class ShuffleUpdate {
         internal readonly ScreenRect Client;
         internal readonly ShuffleGrid Grid;
-        internal readonly string Text, PathReport;
-        internal readonly Prize[] Marks;
+        internal readonly string Text, PathReport, PathDetail, PartialReport, ResultSummary, Method;
+        internal readonly Prize[] Marks,TentativeMarks;
         internal readonly bool Done, HasIssue;
-        internal ShuffleUpdate(string text, bool done=false, bool issue=false, string pathReport=null) {
-            Text=text; Done=done; HasIssue=issue; PathReport=pathReport;
+        internal ShuffleUpdate(string text, bool done=false, bool issue=false, string pathReport=null,string pathDetail=null,string summary=null) {
+            Text=text; Done=done; HasIssue=issue; PathReport=pathReport;PathDetail=pathDetail;
+            ResultSummary=summary;
         }
-        internal ShuffleUpdate(ShuffleEngine e,ScreenRect client) {
-            Client=client;Grid=e.Grid;Text=e.Status;PathReport=e.PathReport;
+        internal ShuffleUpdate(ShuffleEngine e,ScreenRect client,string timing=null,string method=null) {
+            Method=method;
+            Client=client;Grid=e.Grid;Text=e.Status;PathReport=e.PathReport;PartialReport=e.PartialReport;
             if(e.Stage!=ShuffleStage.Ready)return;
+            ResultSummary=e.ResultSummary==null?null:e.ResultSummary+timing;
             Marks=(Prize[])e.Prizes.Clone();
-            for(int i=0;i<24;i++)if(e.Opened[i])Marks[i]=Prize.Unknown;
+            TentativeMarks=(Prize[])e.TentativePrizes.Clone();
         }
     }
 
@@ -35,10 +38,11 @@ namespace MidwayAtlas {
         internal const string Black="持续黑屏，请切换无边框窗口";
         long darkSince=-1;
         internal void Reset() { darkSince=-1; }
-        internal string Inspect(byte[] pixels,int width,int height,long now) {
+        internal string Inspect(byte[] pixels,int width,int height,long now,ScreenRect region=default(ScreenRect)) {
+            if(region.IsEmpty)region=new ScreenRect(0,0,width,height);
             int lit=0;
             for(int y=1;y<=18;y++)for(int x=1;x<=32;x++) {
-                int p=4*((height*y/19)*width + width*x/33);
+                int p=4*((region.Top+region.Height*y/19)*width + region.Left+region.Width*x/33);
                 if((pixels[p]>12 || pixels[p+1]>12 || pixels[p+2]>12) && ++lit>=5) {
                     Reset();return null;
                 }
@@ -61,9 +65,13 @@ namespace MidwayAtlas {
             new Thread(Work){IsBackground=true,Name="Shuffle"}.Start();
         }
         internal void Stop(){stopped=true;}
-        void Post(ShuffleUpdate value) {
+        // After recognition the result has its own bounded display interval.
+        internal static bool CanContinue(long ms,ShuffleStage stage) {
+            return ms<90000 || stage==ShuffleStage.Ready;
+        }
+        void Post(ShuffleUpdate value,bool priority=false) {
             if(stopped||ui.HasShutdownStarted)return;
-            if(!value.Done && value.PathReport==null && Interlocked.Exchange(ref outstanding,1)!=0)return;
+            if(!priority && !value.Done && value.PathReport==null && Interlocked.Exchange(ref outstanding,1)!=0)return;
             ui.BeginInvoke(new Action(delegate {
                 Interlocked.Exchange(ref outstanding,0);
                 if(!stopped)deliver(value);
@@ -77,10 +85,14 @@ namespace MidwayAtlas {
                     var signal=new ShuffleSignal();
                     ScreenRect previous=ScreenRect.Empty;
                     long lastPost=-1000;
-                    while(!stopped && timer.ElapsedMilliseconds<90000) {
+                    long grabMs=0,analysisMs=0,frames=0;
+                    string timing=null;
+                    while(!stopped && CanContinue(timer.ElapsedMilliseconds,engine==null?ShuffleStage.Waiting:engine.Stage)) {
                         long tick=timer.ElapsedMilliseconds;
                         ScreenRect area;string reason;
-                        if(!capture.TryGrab(out area,out reason)) {
+                        bool tracking=engine!=null && engine.Stage==ShuffleStage.Tracking;
+                        var region=tracking?ScreenRect.FromLTRB(engine.Left,engine.Top,engine.Right,engine.Bottom):ScreenRect.Empty;
+                        if(!capture.TryGrab(out area,out reason,tracking,region)) {
                             signal.Reset();
                             if(engine!=null && engine.Stage!=ShuffleStage.Waiting) {
                                 Post(new ShuffleUpdate("已停止  ·  "+reason,true,capture.HasIssue));return;
@@ -95,14 +107,22 @@ namespace MidwayAtlas {
                             signal.Reset();
                             engine=new ShuffleEngine(capture.Width,capture.Height);
                         }
-                        reason=signal.Inspect(capture.Pixels,capture.Width,capture.Height,timer.ElapsedMilliseconds);
+                        long received=timer.ElapsedMilliseconds;
+                        reason=signal.Inspect(capture.Pixels,capture.Width,capture.Rows,received,region);
                         if(reason!=null) {
                             if(engine.Stage!=ShuffleStage.Waiting) {
                                 Post(new ShuffleUpdate("黑屏中断，本轮已停止标记",true,true));return;
                             }
                             Post(new ShuffleUpdate(reason,false,reason==ShuffleSignal.Black));Thread.Sleep(110);continue;
                         }
-                        engine.Feed(capture.Pixels,timer.ElapsedMilliseconds);
+                        bool wasReady=engine.Stage==ShuffleStage.Ready;
+                        engine.Feed(capture.Pixels,received);
+                        if(tracking) {
+                            frames++;grabMs+=received-tick;analysisMs+=timer.ElapsedMilliseconds-received;
+                            if(engine.Stage==ShuffleStage.Lost || engine.Stage==ShuffleStage.Ready)
+                                timing=String.Format("\n{2} {3}×{4}  ·  采集 {0:F1} ms  ·  分析 {1:F1} ms",
+                                    (double)grabMs/frames,(double)analysisMs/frames,capture.Method,area.Width,area.Height);
+                        }
                         if(engine.Stage==ShuffleStage.Lost) {
                             if(engine.PathReport!=null && capture.GameStillVisible()) {
                                 Post(new ShuffleUpdate(engine,area));
@@ -110,13 +130,17 @@ namespace MidwayAtlas {
                                 while(!stopped && timer.ElapsedMilliseconds<until && capture.GameStillVisible())
                                     Thread.Sleep(50);
                             }
-                            Post(new ShuffleUpdate(engine.Status,true,false,engine.PathReport));return;
+                            string detail=engine.PathDetail==null?null:engine.PathDetail+
+                                "\n游戏窗口 "+area.Width+" × "+area.Height+timing;
+                            string report=engine.ResultSummary==null?null:engine.ResultSummary+timing;
+                            Post(new ShuffleUpdate(engine.Status,true,false,engine.PathReport,detail,report));return;
                         }
-                        if(tick-lastPost>=90) {
-                            Post(new ShuffleUpdate(engine,area));lastPost=tick;
+                        bool firstResult=!wasReady && engine.Stage==ShuffleStage.Ready;
+                        // Send one snapshot, then only check for the end of the board or session.
+                        if(firstResult || (!wasReady && tick-lastPost>=90)) {
+                            Post(new ShuffleUpdate(engine,area,timing,capture.Method),firstResult);lastPost=tick;
                         }
-                        int delay=engine.Stage==ShuffleStage.Waiting?110:
-                            engine.Stage==ShuffleStage.Ready?64:16;
+                        int delay=engine.SampleInterval;
                         int left=delay-(int)(timer.ElapsedMilliseconds-tick);
                         if(left>0)Thread.Sleep(left);
                     }
@@ -166,6 +190,7 @@ namespace MidwayAtlas {
             if(info.Client.IsEmpty){if(IsVisible)Hide();signature=null;previous=ScreenRect.Empty;return true;}
             string key=info.Text;
             if(info.Marks!=null)foreach(var m in info.Marks)key+=(int)m;
+            if(info.TentativeMarks!=null)foreach(var m in info.TentativeMarks)key+=(int)m;
             if(signature==key && previous==info.Client && IsVisible)return true;
             if(!IsVisible)Show();
             if(previous!=info.Client) {
@@ -185,25 +210,33 @@ namespace MidwayAtlas {
                 Background=new SolidColorBrush(Color.FromArgb(202,16,25,32))};
             Canvas.SetLeft(plate,12*ratio);Canvas.SetTop(plate,layer.Height*.70);
             layer.Children.Add(plate);
-            if(info.Marks!=null)DrawMarks(layer,info.Grid,info.Marks);
+            if(info.Marks!=null)DrawMarks(layer,info.Grid,info.Marks,info.TentativeMarks);
             return true;
         }
-        internal static void DrawMarks(Canvas layer,ShuffleGrid g,Prize[] marks) {
+        internal static void DrawMarks(Canvas layer,ShuffleGrid g,Prize[] marks,Prize[] tentative=null) {
             for(int i=0;i<24;i++) {
-                var marker=Array.Find(Markers,m=>m.Kind==marks[i]);
+                bool dashed=marks[i]==Prize.Unknown && tentative!=null;
+                Prize prize=dashed?tentative[i]:marks[i];
+                var marker=Array.Find(Markers,m=>m.Kind==prize);
                 if(marker==null)continue;
                 double s=g.ScaleY, r=g.Pitch[i]*.265;
                 foreach(bool outline in new[]{true,false}) {
                     var ring=new Ellipse{Width=2*r,Height=2*r,Stroke=outline?Brushes.Black:marker.Tint,
                         StrokeThickness=(outline?3.5:2)*s,Opacity=outline ? .80 : 1};
+                    if(dashed) {
+                        // WPF measures dashes in stroke widths. Match the same
+                        // twelve arcs on both circumferences so the gaps stay open.
+                        double unit=Math.PI*(ring.Width-ring.StrokeThickness)/(12*ring.StrokeThickness);
+                        ring.StrokeDashArray=new DoubleCollection{unit*.59,unit*.41};
+                    }
                     Canvas.SetLeft(ring,g.X[i]-r);Canvas.SetTop(ring,g.Y[i]-r);
                     layer.Children.Add(ring);
                 }
-                var value=new TextBlock{Text=marker.Label,TextAlignment=TextAlignment.Center,
+                var value=new TextBlock{Text=marker.Label+(dashed?"?":""),TextAlignment=TextAlignment.Center,
                     FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Brushes.Black,
                     FontSize=10*s,FontWeight=FontWeights.Bold};
-                var label=new Border{Child=value,Width=28*s,Background=marker.Tint,CornerRadius=new CornerRadius(3*s)};
-                Canvas.SetLeft(label,g.X[i]-14*s);Canvas.SetTop(label,g.Y[i]+r-6*s);
+                var label=new Border{Child=value,Width=(dashed?34:28)*s,Background=marker.Tint,CornerRadius=new CornerRadius(3*s)};
+                Canvas.SetLeft(label,g.X[i]-label.Width*.5);Canvas.SetTop(label,g.Y[i]+r-6*s);
                 layer.Children.Add(label);
             }
         }

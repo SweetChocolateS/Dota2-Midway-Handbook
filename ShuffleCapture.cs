@@ -10,9 +10,18 @@ namespace MidwayAtlas {
         internal byte[] Pixels { get; private set; }
         internal int Width { get; private set; }
         internal int Height { get; private set; }
+        internal int Rows { get; private set; }
 
         readonly object gate = new object();
         IntPtr memoryDC, bitmap, previous, address;
+        int surfaceWidth,surfaceHeight;
+        BoardSample board;
+        BoardSample desktopSample;
+        ShuffleDuplication desktop;
+        Rectangle fallbackArea;
+        string fallbackName="GDI";
+        internal string Method {get; private set;}
+        bool useFallback;
         IntPtr checkedWindow;
         uint checkedPid;
         long checkedAt;
@@ -21,7 +30,62 @@ namespace MidwayAtlas {
         internal bool HasIssue { get; private set; }
         string windowIssue;
 
-        internal bool TryGrab(out Rectangle client, out string reason) {
+        // Only cut at an exact multiple of the original vertical scale.
+        // A rounded source height could move every sampling point by a pixel.
+        internal static int BoardRows(int sourceHeight,int height) {
+            int a=sourceHeight,b=height;
+            while(b!=0) { int r=a%b; a=b; b=r; }
+            return (height/a)*((3*a+4)/5);
+        }
+
+        // Read only the native pixels spanning the selected board. All indices
+        // are derived in full-frame coordinates so a rounded crop cannot shift
+        // the nearest-neighbour grid. Scratch storage holds at most one row.
+        internal sealed class BoardSample {
+            internal readonly Rectangle Target,Source;
+            internal readonly Size Full,Scaled;
+            readonly int[] columns,offsets,input,output;
+
+            static int Sample(int pos,int src,int dst) {
+                // COLORONCOLOR drops the last pixel when shrinking by one.
+                return src==dst+1?pos:(int)(((2L*pos+1)*src)/(2L*dst));
+            }
+            internal BoardSample(Size full,Size scaled,Rectangle target) {
+                Full=full;Scaled=scaled;Target=target;
+                Source=Rectangle.FromLTRB(Sample(target.Left,full.Width,scaled.Width),
+                    Sample(target.Top,full.Height,scaled.Height),
+                    1+Sample(target.Right-1,full.Width,scaled.Width),
+                    1+Sample(target.Bottom-1,full.Height,scaled.Height));
+                columns=new int[target.Width];offsets=new int[target.Height];
+                for(int x=0;x<columns.Length;x++)
+                    columns[x]=Sample(x+target.Left,full.Width,scaled.Width)-Source.Left;
+                for(int y=0;y<offsets.Length;y++)
+                    offsets[y]=(Sample(y+target.Top,full.Height,scaled.Height)-Source.Top)*Source.Width*4;
+                if(Source.Width!=Target.Width) {
+                    input=new int[Source.Width];output=new int[target.Width];
+                }
+            }
+            internal void Copy(IntPtr address,byte[] pixels,int stride=0) {
+                int dest=(Target.Top*Scaled.Width+Target.Left)*4;
+                int bytes=Target.Width*4;
+                for(int y=0;y<offsets.Length;y++,dest+=Scaled.Width*4) {
+                    IntPtr row=IntPtr.Add(address,stride==0?offsets[y]:offsets[y]/(4*Source.Width)*stride);
+                    if(input==null)Marshal.Copy(row,pixels,dest,bytes);
+                    else {
+                        Marshal.Copy(row,input,0,input.Length);
+                        for(int x=0;x<output.Length;x++)output[x]=input[columns[x]];
+                        Buffer.BlockCopy(output,0,pixels,dest,bytes);
+                    }
+                }
+            }
+            internal void Clear() {
+                if(input==null)return;
+                Array.Clear(input,0,input.Length);Array.Clear(output,0,output.Length);
+            }
+        }
+
+        internal bool TryGrab(out Rectangle client, out string reason,bool boardOnly=false,
+                              Rectangle region=default(Rectangle)) {
             lock (gate) {
                 client = Rectangle.Empty;
                 HasIssue = false;
@@ -44,21 +108,71 @@ namespace MidwayAtlas {
                     double scale = Math.Min(1.0, Math.Min(1280.0 / area.Width, 800.0 / area.Height));
                     int width = Math.Max(1, (int)Math.Round(area.Width * scale));
                     int height = Math.Max(1, (int)Math.Round(area.Height * scale));
+                    int rows = boardOnly ? BoardRows(area.Height,height) : height;
+                    int sourceRows = (int)((long)rows*area.Height/height);
+                    bool crop=boardOnly && !useFallback && region.Width>0 && region.Height>0 &&
+                        region.Left>=0 && region.Top>=0 && region.Left<=width-region.Width &&
+                        region.Top<=rows-region.Height && (long)area.Width*area.Height<=4096L*2160;
+                    // Desktop Duplication accepts an exact display match only.
+                    // In a smaller window stay with the client-only GDI copy.
+                    if(area!=fallbackArea && (long)area.Width*area.Height<=4096L*2160) {
+                        if(desktop==null)desktop=new ShuffleDuplication();
+                        Rectangle target=crop?region:new Rectangle(0,0,width,rows);
+                        if(desktopSample==null || desktopSample.Target!=target || desktopSample.Full!=area.Size) {
+                            if(desktopSample!=null)desktopSample.Clear();
+                            desktopSample=new BoardSample(area.Size,new Size(width,height),target);
+                            ReleaseSurface();
+                            if(Pixels!=null)Array.Clear(Pixels,0,Pixels.Length);
+                            if(Width!=width || Height!=height)Pixels=new byte[width*height*4];
+                            Width=width;Height=height;Rows=rows;haveImage=false;
+                        }
+                        bool active=Method=="DXGI";
+                        for(int attempt=0;attempt<4;attempt++) {
+                            if(!StillInFront(window))return Fail("游戏已切出",out reason,false);
+                            bool timeout;
+                            bool ok=desktop.TryRead(area,desktopSample,Pixels,out timeout);
+                            Rectangle bounds;
+                            if(!StillInFront(window) || !ReadBounds(window,out bounds) || bounds!=area)
+                                return Fail("等待游戏画面稳定",out reason,false);
+                            if(ok) {
+                                Method="DXGI";haveImage=true;client=area;reason=null;
+                                return true;
+                            }
+                            if(!timeout)break;
+                        }
+                        fallbackName="GDI ("+desktop.State+")";
+                        ReleaseDesktop();
+                        fallbackArea=area;
+                        // Do not combine frames from different sources mid-path.
+                        if(active && boardOnly)return Fail("全屏画面中断，请尝试无边框窗口",out reason);
+                    }
+                    if(!crop && board!=null) {board.Clear();board=null;}
+                    if(crop && (board==null || board.Target!=region || board.Full!=area.Size)) {
+                        if(board!=null)board.Clear();
+                        board=new BoardSample(area.Size,new Size(width,height),region);
+                        if(haveImage)Array.Clear(Pixels,0,Pixels.Length);
+                    }
                     IntPtr screen = GetDC(IntPtr.Zero);
                     if (screen == IntPtr.Zero) return Fail("暂时无法获取屏幕", out reason);
                     try {
-                        if (!Prepare(screen, width, height))
-                            return Fail("无法创建画面缓冲区", out reason);
-                        if (!StillInFront(window))
-                            return Fail("游戏已切出", out reason,false);
-                        // Plain SRCCOPY. We don't request capture of layered overlay windows.
-                        bool ok = width == area.Width && height == area.Height
-                            ? BitBlt(memoryDC, 0, 0, width, height, screen, area.X, area.Y, SrcCopy)
-                            : StretchBlt(memoryDC, 0, 0, width, height, screen, area.X, area.Y,
-                                         area.Width, area.Height, SrcCopy);
-                        if (!ok || !GdiFlush()) {
-                            ReleaseSurface();
-                            return Fail("采集失败，请尝试无边框窗口", out reason);
+                        // Retry with the previous full-width route if the driver
+                        // rejects native capture. Recheck focus before each copy.
+                        while(true) {
+                            Rectangle src=board!=null?board.Source:new Rectangle(0,0,area.Width,sourceRows);
+                            int dw=board!=null?src.Width:width,dh=board!=null?src.Height:rows;
+                            bool prepared=Prepare(screen,width,height,dw,board!=null?dh:height);
+                            if(prepared) {
+                                if(!StillInFront(window))return Fail("游戏已切出",out reason,false);
+                                // Plain SRCCOPY excludes layered overlay windows.
+                                bool ok=dw==src.Width && dh==src.Height
+                                    ? BitBlt(memoryDC,0,0,dw,dh,screen,area.X+src.X,area.Y+src.Y,SrcCopy)
+                                    : StretchBlt(memoryDC,0,0,dw,dh,screen,area.X,area.Y,
+                                                 area.Width,sourceRows,SrcCopy);
+                                if(ok && GdiFlush())break;
+                                ReleaseSurface();
+                            }
+                            if(board==null)return Fail(prepared?"采集失败，请尝试无边框窗口":"无法创建画面缓冲区",out reason);
+                            board.Clear();board=null;useFallback=true;
                         }
                     } finally { ReleaseDC(IntPtr.Zero, screen); }
 
@@ -66,8 +180,13 @@ namespace MidwayAtlas {
                     Rectangle now;
                     if (!StillInFront(window) || !ReadBounds(window, out now) || now != area)
                         return Fail("等待游戏画面稳定", out reason,false);
-                    Marshal.Copy(address, Pixels, 0, Pixels.Length);
+                    int bytes=width*rows*4;
+                    if(rows<Rows)Array.Clear(Pixels,bytes,Pixels.Length-bytes);
+                    Rows=rows;
+                    if(board==null)Marshal.Copy(address, Pixels, 0, bytes);
+                    else board.Copy(address,Pixels);
                     haveImage = true;
+                    Method=fallbackName;
                     client = area;
                     reason = null;
                     return true;
@@ -77,8 +196,19 @@ namespace MidwayAtlas {
             }
         }
 
+        void ReleaseDesktop() {
+            if(desktop!=null){desktop.Dispose();desktop=null;}
+            if(desktopSample!=null) {
+                desktopSample.Clear();desktopSample=null;
+                if(Pixels!=null)Array.Clear(Pixels,0,Pixels.Length);
+            }
+        }
+
         bool Fail(string message, out string reason, bool issue=true) {
+            ReleaseDesktop();
+            fallbackArea=Rectangle.Empty;Method=null;
             HasIssue = issue;
+            if(board!=null)board.Clear();
             if (haveImage) {
                 Array.Clear(Pixels, 0, Pixels.Length);
                 haveImage = false;
@@ -142,14 +272,14 @@ namespace MidwayAtlas {
             return desktop.Contains(rect);
         }
 
-        bool Prepare(IntPtr screen, int width, int height) {
-            if (bitmap != IntPtr.Zero && Width == width && Height == height) return true;
+        bool Prepare(IntPtr screen, int width, int height,int dibWidth,int dibHeight) {
+            if (bitmap != IntPtr.Zero && Width == width && Height == height &&
+                surfaceWidth==dibWidth && surfaceHeight==dibHeight) return true;
             ReleaseSurface();
-            byte[] buffer = new byte[width * height * 4];
             memoryDC = CreateCompatibleDC(screen);
             if (memoryDC == IntPtr.Zero) return false;
             BitmapInfo info = new BitmapInfo {
-                size = 40, width = width, height = -height, planes = 1, depth = 32
+                size = 40, width = dibWidth, height = -dibHeight, planes = 1, depth = 32
             }; // BI_RGB, top down. At 32 bits per pixel every row is already DWORD aligned.
             bitmap = CreateDIBSection(screen, ref info, 0, out address, IntPtr.Zero, 0);
             if (bitmap != IntPtr.Zero && address != IntPtr.Zero)
@@ -159,9 +289,14 @@ namespace MidwayAtlas {
                 ReleaseSurface();
                 return false;
             }
+            surfaceWidth=dibWidth;surfaceHeight=dibHeight;
+            if(Width!=width || Height!=height) {
+                if(haveImage)Array.Clear(Pixels,0,Pixels.Length);
+                Pixels=new byte[width*height*4];
+                Rows=0;haveImage=false;
+            }
             Width = width;
             Height = height;
-            Pixels = buffer;
             return true;
         }
 
@@ -178,10 +313,12 @@ namespace MidwayAtlas {
             lock (gate) {
                 if (disposed) return;
                 disposed = true;
+                ReleaseDesktop();
                 ReleaseSurface();
+                if(board!=null){board.Clear();board=null;}
                 if (haveImage) Array.Clear(Pixels, 0, Pixels.Length);
                 Pixels = null;
-                Width = Height = 0;
+                Width = Height = Rows = 0;
                 GC.SuppressFinalize(this);
             }
         }

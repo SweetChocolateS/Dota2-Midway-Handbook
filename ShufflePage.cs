@@ -10,11 +10,15 @@ using System.Windows.Shapes;
 namespace MidwayAtlas {
 public partial class Atlas {
     const int ShuffleKey=0x5424;
+    const string ShuffleFullscreenNotice="独占全屏模式下，游戏内标记可能被遮挡，采集画面也可能全黑。建议使用无边框窗口。";
     [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr h,int id,uint flags,uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
 
-    Button shuffleButton,shuffleLiveButton;
+    Button shuffleButton,shuffleLiveButton,shuffleRecall;
     TextBlock shuffleMessage,shuffleShortcut,shufflePreviewTitle,shuffleDetail;
+    TextBlock shuffleDiagnosis,shuffleReportTitle;
+    string lastShuffleResult;
+    Border shuffleReport;
     Grid shufflePane;
     Canvas shuffleMarkers;
     readonly ShuffleGrid previewGrid=new ShuffleGrid(852,480,768);
@@ -22,7 +26,7 @@ public partial class Atlas {
     HwndSource shuffleSource;
     ShuffleSession shuffleSession;
     ShuffleOverlay shuffleOverlay;
-    Prize[] previewMarks;
+    Prize[] previewMarks,previewTentative,settledMarks,settledTentative;
 
     Canvas ShuffleBoard() {
         // Neutral slots use the same projected centres as the result rings.
@@ -57,24 +61,45 @@ public partial class Atlas {
         shuffleDetail.Margin=M(108,0,0,0);At(visual,shuffleDetail);
         var preview=new Viewbox{Child=ShuffleBoard(),Stretch=Stretch.Uniform};
         At(visual,B(preview,"#10171E","#293540",5,M(4,4,4,4)),1);
+        var report=Stack();
+        report.VerticalAlignment=VerticalAlignment.Center;
+        report.HorizontalAlignment=HorizontalAlignment.Center;
+        shuffleReportTitle=T("本局已停止标记",16,Gold,true);
+        report.Children.Add(shuffleReportTitle);
+        shuffleDiagnosis=Wrap("",13,White);
+        shuffleDiagnosis.Margin=M(0,7,0,0);
+        report.Children.Add(shuffleDiagnosis);
+        shuffleReport=B(report,"#10171E","#665138",5,M(10,5,10,5));
+        shuffleReport.Visibility=Visibility.Collapsed;
+        At(visual,shuffleReport,1);
         var legend=Stack(true);legend.HorizontalAlignment=HorizontalAlignment.Center;
         foreach(var marker in ShuffleOverlay.Markers) {
-            legend.Children.Add(new Ellipse{Width=13,Height=13,Stroke=marker.Tint,StrokeThickness=2,Margin=M(12,0,6,0)});
-            var item=T(marker.Name,13,White,true);item.Foreground=marker.Tint;item.Margin=M(0,0,12,0);legend.Children.Add(item);
+            legend.Children.Add(new Ellipse{Width=13,Height=13,Stroke=marker.Tint,StrokeThickness=2,Margin=M(6,0,4,0)});
+            var item=T(marker.Name,13,White,true);item.Foreground=marker.Tint;item.Margin=M(0,0,6,0);legend.Children.Add(item);
         }
-        At(visual,legend,2);
+        legend.Children.Add(new Border{Width=1,Height=15,Background=C(Line),Margin=M(6,0,6,0)});
+        foreach(bool tentative in new[]{false,true}) {
+            var ring=new Ellipse{Width=15,Height=15,Stroke=C(White),StrokeThickness=2,Margin=M(6,0,4,0)};
+            if(tentative)ring.StrokeDashArray=new DoubleCollection{1.5,1};
+            legend.Children.Add(ring);
+            var label=T(tentative?"虚线推测":"实线确认",13,White);label.Margin=M(0,0,6,0);legend.Children.Add(label);
+        }
+        At(visual,new Viewbox{Child=legend,StretchDirection=StretchDirection.DownOnly},2);
         var help=Stack();help.Margin=M(16,12,16,12);
         help.Children.Add(T("游戏内使用",16,White,true));
-        string[] steps={"请用无边框窗口。独占全屏可能黑屏或看不到标记。",
-            "奖励亮出前开始识别，保持游戏在前台。洗牌后按圈选箱。",
-            "路径不清的箱子会留空。若跟踪中断，切回手册可查看停止原因。"};
+        string[] steps={ShuffleFullscreenNotice,
+            "亮奖前开始识别，保持游戏在前台。虚线圈表示推测，位置可能有误。",
+            "标记整组保留 10 至 45 秒，开箱后仍显示原位置。切回手册可回看。"};
         for(int i=0;i<steps.Length;i++) {
             var line=G(null,new[]{26.0,-1});line.Margin=M(0,8,0,0);
             var n=T("0"+(i+1),12,Teal,true);n.VerticalAlignment=VerticalAlignment.Top;n.Margin=M(0,3,0,0);
-            var step=Wrap(steps[i],13,White);step.LineHeight=19;
+            var step=Wrap(steps[i],13,i==0?Gold:White);step.LineHeight=19;
             At(line,n);At(line,step,0,1);help.Children.Add(line);
         }
-        var note=Wrap("神秘洗牌测试量不足，可能无法稳定识别。实时提示存在账号风险。打开此页会暂停手册置顶。",12,Muted);
+        shuffleRecall=Btn("查看落定位置",RecallShuffle);
+        shuffleRecall.Visibility=Visibility.Collapsed;
+        shuffleRecall.Margin=M(0,12,0,0);help.Children.Add(shuffleRecall);
+        var note=Wrap("遮挡或掉帧可能导致漏标、误标或中断。实时提示存在账号风险。打开此页会暂停手册置顶。",12,Muted);
         note.LineHeight=18;
         var tip=B(note,"#151D24",null,4,M(10,6,10,6));tip.Margin=M(0,10,0,0);help.Children.Add(tip);
         At(panels,B(new ScrollViewer{Content=help,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},Panel,Line,7),0,2);
@@ -97,6 +122,8 @@ public partial class Atlas {
     void ShowShuffle() {
         if(shuffleOpen){CloseShuffle();return;}
         if(shufflePane==null)BuildShuffle();
+        ClearShuffleHistory();
+        ShowPathDetail(null);
         EnterTool(shufflePane,"仅分析前台 Dota 2 画面  ·  不录制、不上传、不操作游戏");
         shuffleOpen=true;
         shuffleWasPinned=Topmost;
@@ -110,7 +137,7 @@ public partial class Atlas {
         }
         shuffleShortcut.Text=shuffleSource!=null?"游戏内  ·  Ctrl + Alt + F8":
             source==null?"快捷键未就绪，请用按钮":"快捷键不可用，请用按钮";
-        SetShuffleDetail("150 金币及未确认的奖励不标记",false);
+        SetShuffleDetail("150 金币、奖励不明或去向不明时不标记",false);
         shuffleMessage.Text="未开启  ·  请在奖励亮出前开始识别";
         shuffleLiveButton.Focus();
     }
@@ -120,14 +147,38 @@ public partial class Atlas {
         }
         return IntPtr.Zero;
     }
-    void PreviewShuffle(Prize[] marks) {
-        if(marks==previewMarks || (marks!=null && previewMarks!=null && previewMarks.SequenceEqual(marks)))return;
+    static bool SameShuffleMarks(Prize[] a,Prize[] b) {
+        return a==b || (a!=null && b!=null && a.SequenceEqual(b));
+    }
+    void PreviewShuffle(Prize[] marks,Prize[] tentative=null) {
+        if(SameShuffleMarks(marks,previewMarks) && SameShuffleMarks(tentative,previewTentative))return;
         previewMarks=marks;
+        previewTentative=tentative;
         shuffleMarkers.Children.Clear();
-        if(marks!=null)ShuffleOverlay.DrawMarks(shuffleMarkers,previewGrid,marks);
+        if(marks!=null)ShuffleOverlay.DrawMarks(shuffleMarkers,previewGrid,marks,tentative);
+    }
+    void ClearShuffleHistory() {
+        settledMarks=null;
+        settledTentative=null;
+        lastShuffleResult=null;
+        shuffleRecall.Visibility=Visibility.Collapsed;
+        PreviewShuffle(null);
+    }
+    void RecallShuffle() {
+        if(shuffleSession!=null || settledMarks==null || lastShuffleResult==null)return;
+        ShowSettledResult(shuffleReport.Visibility==Visibility.Visible);
+    }
+    void ShowSettledResult(bool show) {
+        PreviewShuffle(show?settledMarks:null,show?settledTentative:null);
+        ShowPathDetail(show?null:lastShuffleResult,true);
+        shufflePreviewTitle.Text=show?"开箱前位置":"逐轮结果";
+        string caption=show?"查看逐轮结果":"查看落定位置";
+        shuffleRecall.Content=caption;Label(shuffleRecall,caption);
     }
     void ToggleLive() {
         if(shuffleSession!=null){StopLive("已停止识别");return;}
+        ClearShuffleHistory();
+        ShowPathDetail(null);
         shuffleOverlayFailed=false;
         SetShuffleDetail("尚未收到游戏画面",false);
         shufflePreviewTitle.Text="等待游戏画面";
@@ -142,11 +193,29 @@ public partial class Atlas {
         shuffleDetail.ToolTip=text;
         shuffleDetail.Foreground=C(warn?Gold:Muted);
     }
+    void ShowPathDetail(string detail,bool complete=false) {
+        shuffleReportTitle.Text=complete?"七轮换位已完成":"本局已停止标记";
+        shuffleReportTitle.Foreground=C(complete?Teal:Gold);
+        shuffleDiagnosis.Text=detail??"";
+        shuffleReport.Visibility=detail==null?Visibility.Collapsed:Visibility.Visible;
+    }
     void ShowUpdate(ShuffleUpdate update) {
         // Keep the last useful finding visible when Alt+Tab changes focus.
+        if(update.ResultSummary!=null)lastShuffleResult=update.ResultSummary;
+        if(settledMarks==null && update.ResultSummary!=null && update.Marks!=null) {
+            settledMarks=(Prize[])update.Marks.Clone();
+            settledTentative=update.TentativeMarks==null?null:(Prize[])update.TentativeMarks.Clone();
+        }
         if(update.PathReport!=null)SetShuffleDetail(update.PathReport,true);
         else if(update.HasIssue)SetShuffleDetail("上次检测 · "+update.Text,true);
-        if(update.Done){StopLive(update.Text);return;}
+        if(update.Done){
+            StopLive(update.Text);
+            if(update.PathDetail!=null) {
+                ShowPathDetail(update.PathDetail);
+                shufflePreviewTitle.Text="换位复核";
+            }
+            return;
+        }
         shuffleMessage.Text=update.Text;
         shufflePreviewTitle.Text=update.Marks==null?"等待换位结果":"本轮奖励位置";
         if(update.Client.IsEmpty) {
@@ -154,7 +223,7 @@ public partial class Atlas {
             PreviewShuffle(null);
             return;
         }
-        PreviewShuffle(update.Marks);
+        PreviewShuffle(update.Marks,update.TentativeMarks);
         if(shuffleOverlayFailed) {
             SetShuffleDetail("浮层显示失败，请切换无边框窗口",true);
             return;
@@ -171,21 +240,29 @@ public partial class Atlas {
             SetShuffleDetail("浮层显示失败，请切换无边框窗口",true);
             return;
         }
-        if(update.PathReport==null)
-            SetShuffleDetail("上次收到画面 · "+update.Client.Width+" × "+update.Client.Height,false);
+        if(update.PathReport==null && update.PartialReport!=null)
+            SetShuffleDetail(update.PartialReport,true);
+        else if(update.PathReport==null)
+            SetShuffleDetail("上次收到画面 · "+update.Client.Width+" × "+update.Client.Height+"  "+update.Method,false);
     }
     void StopLive(string message) {
         if(shuffleSession!=null){shuffleSession.Stop();shuffleSession=null;}
         if(shuffleOverlay!=null){shuffleOverlay.Close();shuffleOverlay=null;}
         shuffleLiveButton.Content="开始识别";Label(shuffleLiveButton,"开始识别");shuffleLiveButton.Foreground=C(Teal);
         shufflePreviewTitle.Text="箱子位置";
-        PreviewShuffle(null);
+        if(lastShuffleResult!=null && shuffleOpen) {
+            // Keep the same pre-opening layout available after the overlay closes.
+            ShowSettledResult(settledMarks!=null);
+            shuffleRecall.Visibility=settledMarks!=null?Visibility.Visible:Visibility.Collapsed;
+            if(settledMarks!=null)message="七轮已完成  ·  显示开箱前记录，已停止实时更新";
+        } else PreviewShuffle(null);
         shuffleMessage.Text=message;
     }
     void CloseShuffle() {
         if(!shuffleOpen)return;
         shuffleOpen=false;
         StopLive("");
+        ClearShuffleHistory();
         if(shuffleSource!=null) {
             if(!shuffleSource.IsDisposed) {
                 UnregisterHotKey(shuffleSource.Handle,ShuffleKey);

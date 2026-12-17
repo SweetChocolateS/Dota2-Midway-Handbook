@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.5.0")]
-[assembly: AssemblyInformationalVersion("1.1.5")]
+[assembly: AssemblyVersion("1.1.6.0")]
+[assembly: AssemblyInformationalVersion("1.1.6")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -96,7 +96,7 @@ public partial class Atlas : Window {
         using(var stream=Resource("art."+file)){if(stream==null)return null;var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=stream;b.EndInit();b.Freeze();images[file]=b;return b;}
     }
     Border Pic(string key,double w,double h){var b=B(null,"#303740","#414953",3);b.Width=w;b.Height=h;b.ClipToBounds=true;var img=Picture(key);if(img!=null){b.Background=new ImageBrush(img){Stretch=Stretch.UniformToFill};}else{var t=T("◇",Math.Max(12,h*0.52),Gold);t.HorizontalAlignment=HorizontalAlignment.Center;b.Child=t;} return b;}
-    public Atlas(string saveDirectory=null){
+    public Atlas(){
         db=Data<Catalog>("catalog.json");index=db.items.ToDictionary(x=>x.id);
         souvenirIndex=db.souvenirs.ToDictionary(x=>x.id);
         souvenirOwners=db.heroes.SelectMany(h=>h.Souvenirs.Select(id=>new {id,h})).ToLookup(x=>x.id,x=>x.h);
@@ -132,7 +132,7 @@ public partial class Atlas : Window {
         gearPool.SelectionChanged+=(s,e)=>PoolSelected(gearPool);
         query.TextChanged+=(s,e)=>{if(!updating)RefreshNav(null);}; query.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Down&&nav.SelectedItem!=null){((ListBoxItem)nav.SelectedItem).Focus();e.Handled=true;}};
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
-        InitCollection(saveDirectory);
+        InitCollection();
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
         Closed+=delegate {ClearHint();shuffleWasPinned=false;CloseShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
@@ -438,7 +438,16 @@ public partial class Atlas : Window {
         detail.Children.Add(faces);
     }
     void OpenLink(string url){try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch{MessageBox.Show(this,"未能打开系统浏览器。资料地址为 "+url,"资料来源");}}
-    [STAThread] public static int Main(string[] args){try{var app=new Application();bool verify=args.Length==2&&args[0]=="--verify";bool scans=args.Length>=3&&args[0]=="--test-scans";var w=new Atlas((verify||scans)?System.IO.Path.Combine(args[1],"collection-test-"+Guid.NewGuid().ToString("N")):null);if(scans){w.ScanTests(args);return 0;}if(verify){w.Verify(args[1]);return 0;}app.Run(w);return 0;}catch(Exception e){if(args.Length>0){Console.Error.WriteLine(e.ToString());if(args.Length==2&&args[0]=="--verify"&&Directory.Exists(args[1]))File.WriteAllText(System.IO.Path.Combine(args[1],"error.txt"),e.ToString());}else MessageBox.Show("无法启动迷乱奇境手册。\n"+e.Message,"迷乱奇境");return 1;}}
+    [STAThread]
+    public static int Main() {
+        try {
+            var app=new Application();
+            return app.Run(new Atlas());
+        } catch(Exception e) {
+            MessageBox.Show("无法启动迷乱奇境手册。\n"+e.Message,"迷乱奇境");
+            return 1;
+        }
+    }
 }
 }
 

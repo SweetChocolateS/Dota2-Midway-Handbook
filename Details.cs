@@ -167,7 +167,8 @@ public partial class Atlas {
         p.Children.Add(Section("收集进度与截图识别"));
         p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("神秘洗牌  ·  实验功能"));
-        p.Children.Add(Wrap("打开洗牌页后，在奖励亮出前按 Ctrl + Alt + F8 开始或停止。只对前台 Dota 2 窗口画面做本地分析。标记可能有误，实时辅助存在账号风险。青蓝圈表示属性书，红圈表示额外生命，黄圈表示 500 金币。",13));
+        p.Children.Add(Wrap(ShuffleFullscreenNotice,13,Gold));
+        p.Children.Add(Wrap("打开洗牌页后，在奖励亮出前按 Ctrl + Alt + F8 开始或停止。只对前台 Dota 2 窗口画面做本地分析。青蓝圈表示属性书，红圈表示额外生命，黄圈表示 500 金币。实线圈表示已确认的位置，虚线圈表示根据换位轨迹推测的位置。标记可能有误，实时辅助存在账号风险。",13));
         p.Children.Add(Chip("功能思路参考 · DotaHelper ↗",()=>OpenLink("https://github.com/beanbo/DotaHelper")));
         p.Children.Add(Section("强化百科"));
         p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
