@@ -182,6 +182,12 @@ public partial class Atlas {
         p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件的英雄按最终古董的合成路线推算。",13));
         p.Children.Add(Wrap("手动记录会保存在本机当前 Windows 用户的 %LOCALAPPDATA%\\MidwayAtlas\\collection.json。不会同步 Steam 账号。",13));
         p.Children.Add(Chip("游戏成就配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489")));
+        p.Children.Add(Section("Build 7041 更新"));
+        p.Children.Add(Wrap("更新 31 件纪念品的效果说明、21 位英雄的技能强化和 14 件纪念品的强化。凤凰余烬的恒星生命增至 10 格，松鼠瞄准镜每关最多计入 5 名队长，短管枪筒的冷却缩短至 6 秒。",13));
+        p.Children.Add(Wrap("熊战士「怒意狂击」的叠层上限和重置时间合并为一项强化。凯「猛禽之舞」新增基础伤害强化，普通至传说依次为 +60、+80、+100、+120。游戏更新公告和配置已列出此项，实际获取途径待核实。",13));
+        p.Children.Add(Wrap("技能基础数值也有调整。冰封禁制每秒伤害为 100/120/140/160，怒意狂击叠层上限为 6/7/8/9，护身甲盾额外护甲为 1/2/3/4，瘴气冷却为 17/15/13/11 秒，瘟疫守卫基础攻击力为 20/40/60/80。强化百科列的是在基础数值上的变化量。",13));
+        p.Children.Add(Wrap("英雄装备池、纪念品池、合成配方和成就要求未变。原有收集进度可直接沿用。",13));
+        p.Children.Add(Chip("游戏内更新公告（英文） ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/resource/localization/dark_carnival_game_mode_english.txt#L1095-L1366")));
         p.Children.Add(Section("Build 7035 更新"));
         p.Children.Add(Wrap("琼英碧灵的「神枪手燧发枪」冷却时间从 4 秒缩短至 2 秒，伤害仍为「弹无虚发」的 50%。「凤凰余烬」在物品被禁用时也能触发。",13));
         p.Children.Add(Section("Build 7034 更新"));

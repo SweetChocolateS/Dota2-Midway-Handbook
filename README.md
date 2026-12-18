@@ -2,11 +2,17 @@
 
 在 Windows 上离线查询 Dota 2「迷乱奇境」的英雄装备池、古董配方、纪念品和强化数值。也可以导入游戏成就截图，查看还差哪些物品、用哪些英雄能补齐。
 
-**[下载 Windows 正式版 v1.1.6](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.1.6/Dota2-Midway-Handbook-v1.1.6-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
+**[下载 Windows 正式版 v1.1.7](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases/download/v1.1.7/Dota2-Midway-Handbook-v1.1.7-Windows.zip)** · [使用说明](使用说明.txt) · [版本发布页](https://github.com/SweetChocolateS/Dota2-Midway-Handbook/releases)
 
 完整解压 ZIP 后，双击 `迷乱奇境手册.exe` 即可运行。程序使用 Windows 自带的 WPF 和 .NET Framework 4.x。查询图鉴无需启动 Dota 2，同一 Windows 用户的收集进度可直接沿用。
 
-## v1.1.6 正式版
+## v1.1.7 正式版（Build 7041）
+
+- 更新 31 件纪念品的效果说明、21 位英雄的技能强化和 14 件纪念品的强化。凤凰余烬的恒星生命增至 10 格，松鼠瞄准镜每关最多计入 5 名队长，短管枪筒的冷却缩短至 6 秒。
+- 熊战士「怒意狂击」的叠层上限和重置时间合并为一项强化。凯「猛禽之舞」新增基础伤害强化，普通至传说依次为 +60、+80、+100、+120。游戏更新公告和配置已列出此项，实际获取途径待核实。
+- 英雄装备池、纪念品池、合成配方和成就要求未变。原有收集进度可直接沿用。
+
+## v1.1.6 更新
 
 - 神秘洗牌会继续跟踪去向仍可推测的奖励。七轮结束后，**实线圈表示确认位置，虚线圈和问号表示推测位置**。
 - 标记整组显示，开箱时保留原位置。切回手册可以回看开箱前的位置图，逐轮查看确认和推测的数量。
@@ -93,6 +99,6 @@
 
 ## 数据范围
 
-v1.1.6 正式版继续使用 v1.0.3 的数据，对应 Dota 2 客户端 **Build 7035**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
+v1.1.7 正式版对应 Dota 2 客户端 **Build 7041**，收录 31 位英雄、182 件物品、130 条合成路线及 184 件纪念品。数据随手册版本发布，游戏更新后可能有差异。开局规则与远古数值的说明见[使用说明](使用说明.txt)。
 
 本项目是非官方玩家工具。Dota 2 名称及游戏图像归 Valve 所有。可查阅[数据来源](data-sources.json)和[图标来源](image-sources.json)。
