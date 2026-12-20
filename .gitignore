@@ -4,8 +4,10 @@
 *.suo
 *.pdb
 collection.json*
-/tests/
+/tests/*
 /qa*/
 *Tests.cs
 *Checks.cs
 Verify.cs
+!/tests/Check.ps1
+!/tests/ContinuityChecks.cs

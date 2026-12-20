@@ -144,7 +144,13 @@ namespace MidwayAtlas {
                         ReleaseDesktop();
                         fallbackArea=area;
                         // Do not combine frames from different sources mid-path.
-                        if(active && boardOnly)return Fail("全屏画面中断，请尝试无边框窗口",out reason);
+                        if(active && boardOnly) {
+                            // Leave the fallback selected for the next grab.
+                            // Fail() resets fallbackArea and would retry DXGI forever.
+                            Method=null;haveImage=false;
+                            reason="全屏采集暂不可用，正在切换采集方式";
+                            HasIssue=true;return false;
+                        }
                     }
                     if(!crop && board!=null) {board.Clear();board=null;}
                     if(crop && (board==null || board.Target!=region || board.Full!=area.Size)) {
@@ -196,6 +202,16 @@ namespace MidwayAtlas {
             }
         }
 
+        // A driver can report success while returning entirely black frames.
+        // Retry the other backend without releasing the recognition state.
+        internal void SwitchSource(Rectangle area) {
+            bool preferGdi=Method=="DXGI";
+            ReleaseDesktop();
+            fallbackArea=preferGdi?area:Rectangle.Empty;
+            fallbackName="GDI";
+            Method=null;
+        }
+
         void ReleaseDesktop() {
             if(desktop!=null){desktop.Dispose();desktop=null;}
             if(desktopSample!=null) {
@@ -215,13 +231,6 @@ namespace MidwayAtlas {
             }
             reason = message;
             return false;
-        }
-
-        // Only keep the short end-of-round notice over the last game window.
-        // This is called by the same worker after it has stopped copying pixels.
-        internal bool GameStillVisible() {
-            return checkedWindow!=IntPtr.Zero && StillInFront(checkedWindow) &&
-                   IsWindowVisible(checkedWindow) && !IsIconic(checkedWindow);
         }
 
         bool StillInFront(IntPtr window) {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -40,19 +40,79 @@ namespace MidwayAtlas {
         internal void Reset() { darkSince=-1; }
         internal string Inspect(byte[] pixels,int width,int height,long now,ScreenRect region=default(ScreenRect)) {
             if(region.IsEmpty)region=new ScreenRect(0,0,width,height);
-            int lit=0;
+            int lit=0,min=765,max=0;
             for(int y=1;y<=18;y++)for(int x=1;x<=32;x++) {
                 int p=4*((region.Top+region.Height*y/19)*width + region.Left+region.Width*x/33);
-                if((pixels[p]>12 || pixels[p+1]>12 || pixels[p+2]>12) && ++lit>=5) {
+                int intensity=pixels[p]+pixels[p+1]+pixels[p+2];
+                if(intensity>36)lit++;
+                min=Math.Min(min,intensity);max=Math.Max(max,intensity);
+                if(max-min>35 && lit>=8) {
                     Reset();return null;
                 }
             }
+            if(lit>=8){Reset();return "等待游戏画面恢复";}
             if(darkSince<0)darkSince=now;
             return now-darkSince>=1500?Black:Fading;
         }
     }
 
-    // A single bounded capture session. Only the compact result crosses to WPF.
+    // The session outlives individual captures, including graphics-device
+    // recreation. State is private to the capture thread, never the WPF page.
+    internal sealed class ShuffleFlow {
+        internal ShuffleEngine Engine {get;private set;}
+        internal bool Hidden {get;private set;}
+        internal bool Ready {get{return Engine!=null && Engine.Stage==ShuffleStage.Ready;}}
+        internal bool Tracking {get{return Engine!=null && Engine.Stage==ShuffleStage.Tracking;}}
+        readonly ShuffleSignal signal=new ShuffleSignal();
+        ScreenRect previous;
+        long lastPost=-1000;
+        string timing,waiting;
+        long grabMs,analysisMs,frames;
+        int width,height;
+        internal ScreenRect Region {
+            get {
+                if(!Tracking || Hidden)return ScreenRect.Empty;
+                return ScreenRect.FromLTRB(Engine.Left,Engine.Top,Engine.Right,Engine.Bottom);
+            }
+        }
+        internal ShuffleUpdate Suspend(string reason,bool issue=false,bool dark=false) {
+            if(!dark)signal.Reset();
+            if(Engine!=null)Engine.Unavailable();
+            Hidden=true;
+            string text=reason+(Ready?"  ·  位置已保留":Tracking?"  ·  切回后继续跟踪":"");
+            if(waiting==text)return null;
+            waiting=text;
+            return new ShuffleUpdate(text,false,issue);
+        }
+        internal ShuffleUpdate Accept(byte[] pixels,int w,int h,int rows,ScreenRect area,
+            ScreenRect region,long ms,string method,long grab=0) {
+            if(w<420 || h<250 || rows<=0 || rows>h || pixels==null || pixels.Length<w*h*4)
+                return Suspend("等待完整游戏画面",true);
+            if(!region.IsEmpty && (width!=w || height!=h || region.Right>w || region.Bottom>rows))
+                return Suspend("正在对齐新的游戏画面");
+            string issue=signal.Inspect(pixels,w,rows,ms,region);
+            if(issue!=null)return Suspend(issue,issue==ShuffleSignal.Black,true);
+            bool redraw=Hidden || previous!=area || width!=w || height!=h;
+            if(Engine==null)Engine=new ShuffleEngine(w,h);
+            else if(width!=w || height!=h)Engine.Resize(w,h);
+            width=w;height=h;
+            bool moving=Tracking,ready=Ready;
+            long before=Stopwatch.GetTimestamp();
+            Engine.Feed(pixels,ms);
+            if(moving) {
+                frames++;grabMs+=grab;
+                analysisMs+=(Stopwatch.GetTimestamp()-before)*1000/Stopwatch.Frequency;
+                if(Ready)timing=String.Format("\n{2} {3}×{4}  ·  采集 {0:F1} ms  ·  分析 {1:F1} ms",
+                    (double)grabMs/frames,(double)analysisMs/frames,method,area.Width,area.Height);
+            }
+            if(Engine.Stage==ShuffleStage.Ended)return new ShuffleUpdate(Engine.Status,true);
+            previous=area;Hidden=false;waiting=null;
+            if(!redraw && ready==Ready && ms-lastPost<(Ready?400:90))return null;
+            lastPost=ms;
+            return new ShuffleUpdate(Engine,area,timing,method);
+        }
+    }
+
     internal sealed class ShuffleSession {
         readonly Dispatcher ui;
         readonly Action<ShuffleUpdate> deliver;
@@ -65,93 +125,56 @@ namespace MidwayAtlas {
             new Thread(Work){IsBackground=true,Name="Shuffle"}.Start();
         }
         internal void Stop(){stopped=true;}
-        // After recognition the result has its own bounded display interval.
-        internal static bool CanContinue(long ms,ShuffleStage stage) {
-            return ms<90000 || stage==ShuffleStage.Ready;
-        }
         void Post(ShuffleUpdate value,bool priority=false) {
-            if(stopped||ui.HasShutdownStarted)return;
-            if(!priority && !value.Done && value.PathReport==null && Interlocked.Exchange(ref outstanding,1)!=0)return;
+            if(value==null || stopped || ui.HasShutdownStarted)return;
+            if(!priority && !value.Done && Interlocked.Exchange(ref outstanding,1)!=0)return;
             ui.BeginInvoke(new Action(delegate {
-                Interlocked.Exchange(ref outstanding,0);
+                if(!priority)Interlocked.Exchange(ref outstanding,0);
                 if(!stopped)deliver(value);
             }));
         }
         void Work() {
-            try {
-                using(var capture=new ShuffleCapture()) {
-                    var timer=Stopwatch.StartNew();
-                    ShuffleEngine engine=null;
-                    var signal=new ShuffleSignal();
-                    ScreenRect previous=ScreenRect.Empty;
-                    long lastPost=-1000;
-                    long grabMs=0,analysisMs=0,frames=0;
-                    string timing=null;
-                    while(!stopped && CanContinue(timer.ElapsedMilliseconds,engine==null?ShuffleStage.Waiting:engine.Stage)) {
-                        long tick=timer.ElapsedMilliseconds;
-                        ScreenRect area;string reason;
-                        bool tracking=engine!=null && engine.Stage==ShuffleStage.Tracking;
-                        var region=tracking?ScreenRect.FromLTRB(engine.Left,engine.Top,engine.Right,engine.Bottom):ScreenRect.Empty;
-                        if(!capture.TryGrab(out area,out reason,tracking,region)) {
-                            signal.Reset();
-                            if(engine!=null && engine.Stage!=ShuffleStage.Waiting) {
-                                Post(new ShuffleUpdate("已停止  ·  "+reason,true,capture.HasIssue));return;
+            var timer=Stopwatch.StartNew();
+            var flow=new ShuffleFlow();
+            while(!stopped && !ui.HasShutdownStarted) {
+                try {
+                    using(var capture=new ShuffleCapture()) {
+                        long switchAfter=0;
+                        while(!stopped && !ui.HasShutdownStarted) {
+                            long tick=timer.ElapsedMilliseconds;
+                            ScreenRect area;string reason;
+                            var region=flow.Region;
+                            if(!capture.TryGrab(out area,out reason,!region.IsEmpty,region)) {
+                                Post(flow.Suspend(reason,capture.HasIssue),true);
+                                Thread.Sleep(flow.Tracking?55:140);continue;
                             }
-                            Post(new ShuffleUpdate(reason,false,capture.HasIssue));Thread.Sleep(240);continue;
-                        }
-                        if(engine==null || area!=previous) {
-                            if(engine!=null && engine.Stage!=ShuffleStage.Waiting) {
-                                Post(new ShuffleUpdate("窗口位置或大小改变，请重新开始",true));return;
+                            bool wasHidden=flow.Hidden,ready=flow.Ready;
+                            long received=timer.ElapsedMilliseconds;
+                            var update=flow.Accept(capture.Pixels,capture.Width,capture.Height,capture.Rows,
+                                area,region,received,capture.Method,received-tick);
+                            Post(update,flow.Hidden || wasHidden || ready!=flow.Ready);
+                            if(update!=null && update.Done)return;
+                            if(flow.Hidden) {
+                                if(!wasHidden)switchAfter=received+1500;
+                                if(received>=switchAfter) {
+                                    capture.SwitchSource(area);
+                                    switchAfter=received+2000;
+                                }
+                                Thread.Sleep(80);continue;
                             }
-                            previous=area;
-                            signal.Reset();
-                            engine=new ShuffleEngine(capture.Width,capture.Height);
+                            int left=flow.Engine.SampleInterval-(int)(timer.ElapsedMilliseconds-tick);
+                            if(left>0)Thread.Sleep(left);
                         }
-                        long received=timer.ElapsedMilliseconds;
-                        reason=signal.Inspect(capture.Pixels,capture.Width,capture.Rows,received,region);
-                        if(reason!=null) {
-                            if(engine.Stage!=ShuffleStage.Waiting) {
-                                Post(new ShuffleUpdate("黑屏中断，本轮已停止标记",true,true));return;
-                            }
-                            Post(new ShuffleUpdate(reason,false,reason==ShuffleSignal.Black));Thread.Sleep(110);continue;
-                        }
-                        bool wasReady=engine.Stage==ShuffleStage.Ready;
-                        engine.Feed(capture.Pixels,received);
-                        if(tracking) {
-                            frames++;grabMs+=received-tick;analysisMs+=timer.ElapsedMilliseconds-received;
-                            if(engine.Stage==ShuffleStage.Lost || engine.Stage==ShuffleStage.Ready)
-                                timing=String.Format("\n{2} {3}×{4}  ·  采集 {0:F1} ms  ·  分析 {1:F1} ms",
-                                    (double)grabMs/frames,(double)analysisMs/frames,capture.Method,area.Width,area.Height);
-                        }
-                        if(engine.Stage==ShuffleStage.Lost) {
-                            if(engine.PathReport!=null && capture.GameStillVisible()) {
-                                Post(new ShuffleUpdate(engine,area));
-                                long until=timer.ElapsedMilliseconds+2600;
-                                while(!stopped && timer.ElapsedMilliseconds<until && capture.GameStillVisible())
-                                    Thread.Sleep(50);
-                            }
-                            string detail=engine.PathDetail==null?null:engine.PathDetail+
-                                "\n游戏窗口 "+area.Width+" × "+area.Height+timing;
-                            string report=engine.ResultSummary==null?null:engine.ResultSummary+timing;
-                            Post(new ShuffleUpdate(engine.Status,true,false,engine.PathReport,detail,report));return;
-                        }
-                        bool firstResult=!wasReady && engine.Stage==ShuffleStage.Ready;
-                        // Send one snapshot, then only check for the end of the board or session.
-                        if(firstResult || (!wasReady && tick-lastPost>=90)) {
-                            Post(new ShuffleUpdate(engine,area,timing,capture.Method),firstResult);lastPost=tick;
-                        }
-                        int delay=engine.SampleInterval;
-                        int left=delay-(int)(timer.ElapsedMilliseconds-tick);
-                        if(left>0)Thread.Sleep(left);
                     }
-                    Post(new ShuffleUpdate("本次识别已超时，请在亮出奖励前重启",true));
+                } catch(Exception ex) {
+                    if(stopped || ui.HasShutdownStarted)return;
+                    Debug.WriteLine(ex);
+                    Post(flow.Suspend("正在重新连接游戏画面",true),true);
+                    Thread.Sleep(300);
                 }
-            } catch(Exception) {
-                if(!stopped && !ui.HasShutdownStarted)Post(new ShuffleUpdate("识别中断，请切换无边框窗口后重试",true));
             }
         }
     }
-
     // The transparent window never activates, takes mouse input or sends input.
     internal sealed class ShuffleOverlay : Window {
         // The board, legend and live overlay share the same three prize styles.

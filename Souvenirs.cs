@@ -15,6 +15,7 @@ public class Souvenir {
     public string intro {get;set;}
     public bool excluded {get;set;}
     public string restriction {get;set;}
+    public Dictionary<string,string> openingNotes {get;set;}
 }
 public partial class Atlas {
     Dictionary<string,Souvenir> souvenirIndex;
@@ -31,13 +32,21 @@ public partial class Atlas {
     StackPanel souvenirList;
     readonly Dictionary<Souvenir,Button> tiles=new Dictionary<Souvenir,Button>();
     const string Amber="#E6BB81";
+    static string OpeningNote(Hero h,Souvenir s){
+        string note;
+        return !s.excluded&&s.openingNotes!=null&&s.openingNotes.TryGetValue(h.id,out note)&&!String.IsNullOrWhiteSpace(note)?note:null;
+    }
     static Availability Status(Hero h,Souvenir s) {
         if(s.excluded)return Availability.Later;
+        if(OpeningNote(h,s)!=null)return Availability.Opening;
         if(!String.IsNullOrEmpty(s.restriction)&&s.restriction!=h.attack)return Availability.Unverified;
         return Availability.Opening;
     }
     static string StatusText(Availability a){
-        return a==Availability.Opening?"开局可刷":a==Availability.Later?"开局不出":"开局待确认";
+        return a==Availability.Opening?"开局可刷":a==Availability.Later?"开局不出":"其他候选";
+    }
+    static string OpeningLabel(Hero h,Souvenir s){
+        return StatusText(Status(h,s));
     }
     static string Tone(Availability a){
         return a==Availability.Opening?Teal:a==Availability.Later?Amber:"#BDB7F1";
@@ -65,7 +74,7 @@ public partial class Atlas {
         augmentTab=Btn("强化百科",OpenAugments,"强化百科");
         TabStyle(equipTab,!souvenirView&&!augmentView);TabStyle(souvenirTab,souvenirView);TabStyle(augmentTab,augmentView);
         augmentTab.Margin=M(7,0,0,0);
-        augmentTab.ToolTip="查询英雄技能、专属和通用纪念品的五档强化效果";
+        augmentTab.ToolTip="查询技能、纪念品与其他强化。其他类包含通用装备、邪异·负面和事件 NPC。";
         souvenirTab.Margin=M(7,0,0,0);
         choices.Children.Add(equipTab);choices.Children.Add(souvenirTab);choices.Children.Add(augmentTab);target.Children.Add(choices);
     }
@@ -95,7 +104,7 @@ public partial class Atlas {
         At(search,resetFilter,0,1);
         var field=B(search,"#11181F",Line,5);field.Height=31;At(controls,field);
         onlyButton=Btn("只看开局",()=>{openingOnly=!openingOnly;RefreshSouvenirs();},"只看开局");
-        onlyButton.ToolTip="只显示该英雄在开局三选一中可能拿到的纪念品。再次点击恢复全部。";
+        onlyButton.ToolTip="只显示该英雄开局三选一的候选。再次点击恢复全部。";
         At(controls,onlyButton,0,2);
         souvenirSearch.TextChanged+=(s,e)=>{if(!updating && souvenirView)RefreshSouvenirs();};
         souvenirList=Stack();Label(souvenirList,"纪念品候选");
@@ -123,7 +132,7 @@ public partial class Atlas {
         onlyButton.Content=(openingOnly?"✓ ":"")+"只看开局  "+opening;
         TabStyle(onlyButton,openingOnly);onlyButton.FontSize=12;onlyButton.Padding=M(3,5,3,5);
         var visible=all.Where(s=>(!openingOnly||Status(hero,s)==Availability.Opening) &&
-            (Has(s.name,q)||Has(s.english,q)||Has(s.intro,q)||Has(PoolName(hero,s),q)))
+            (Has(s.name,q)||Has(s.english,q)||Has(s.intro,q)||Has(PoolName(hero,s),q)||Has(OpeningLabel(hero,s),q)))
             .OrderBy(s=>Status(hero,s)).ThenBy(s=>souvenirOwners[s.id].Count()==1?0:1)
             .ThenBy(s=>s.name,StringComparer.Create(CN,false)).ToList();
         if(!visible.Contains(selectedSouvenir))selectedSouvenir=visible.FirstOrDefault();
@@ -146,10 +155,10 @@ public partial class Atlas {
                 if(souvenirOwners[s.id].Count()==1){icon.BorderBrush=C(Gold);icon.BorderThickness=M(1.5,1.5,1.5,1.5);}
                 DrawCollectedIcon(icon,s.id);At(inner,icon);
                 var name=Wrap(s.name,12,White);name.LineHeight=15;At(inner,name,0,1);b.Content=inner;
-                var info=StatusText(status)+"  ·  "+PoolName(hero,s);
-                b.ToolTip=new ToolTip{Content=Wrap(s.name+"    "+info+"\n"+s.intro,13,White),MaxWidth=335,Background=C(Panel),BorderBrush=C(Line),Padding=M(10,7,10,7)};
+                var info=StatusText(status)+"  ·  "+PoolName(hero,s)+"\n"+s.intro;
+                b.ToolTip=new ToolTip{Content=Wrap(s.name+"    "+info,13,White),MaxWidth=335,Background=C(Panel),BorderBrush=C(Line),Padding=M(10,7,10,7)};
                 AutomationProperties.SetAutomationId(b,"souvenir."+s.id);
-                AutomationProperties.SetHelpText(b,info+"。"+s.intro);
+                AutomationProperties.SetHelpText(b,info);
                 grid.Children.Add(b);tiles[s]=b;StyleTile(s);
             }
             souvenirList.Children.Add(grid);
@@ -190,24 +199,29 @@ public partial class Atlas {
         var badge=Pill(StatusText(status),Tone(status),status==Availability.Opening?"#223E3A":status==Availability.Later?"#403326":"#343249");
         badge.Margin=M(0,0,6,4);badges.Children.Add(badge);
         var poolBadge=Pill(PoolName(hero,s),Gold);poolBadge.Margin=M(0,0,6,4);badges.Children.Add(poolBadge);
-        if(!String.IsNullOrEmpty(s.restriction))badges.Children.Add(Pill(s.restriction+"限制",Muted,"#293641"));
+        if(!String.IsNullOrEmpty(s.restriction))badges.Children.Add(Pill(s.restriction+"标签",Muted,"#293641"));
         detail.Children.Add(badges);
         AddCollectionMark(s.id);
         var desc=Wrap(s.intro,14,White);desc.Margin=M(0,2,0,12);detail.Children.Add(desc);
-        SouvenirValues(s);
         string why;
         if(status==Availability.Later)why="这件纪念品被排除在开局三选一之外，后续仍有机会获得。";
-        else if(status==Availability.Unverified)why=hero.name+"的初始攻击类型为"+hero.attack+"，这件纪念品在英雄池里却带有"+s.restriction+"限制。尚无确切的开局抽取记录，暂不计入开局可刷数量。";
+        else if(status==Availability.Unverified)why=hero.name+"的初始攻击类型为"+hero.attack+"，这件纪念品带有"+s.restriction+"标签。";
+        else if(!String.IsNullOrEmpty(s.restriction)&&s.restriction!=hero.attack)why=hero.name+"的初始攻击类型为"+hero.attack+"，开局三选一仍有机会抽到"+s.name+"。";
         else if(souvenirOwners[s.id].Count()==1)why="开局三选一有一个英雄专属选项，"+hero.name+"的 "+hero.mainPool.Count(k=>souvenirOwners[k].Count()==1)+" 件专属纪念品都有机会入选。";
         else why="这件纪念品可以出现在开局三选一的非专属选项中。主池与补充池都会参与抽取。";
+        SouvenirValues(s);
         detail.Children.Add(B(Wrap(why,12,Muted),"#141D24","#303E49",5,M(10,7,10,7)));
         Portraits("可获得这件纪念品的英雄",souvenirOwners[s.id],h=>OpenSouvenirHero(h,s));
     }
     void SouvenirNotes(StackPanel p){
         p.Children.Add(Section("纪念品与开局三选一"));
-        foreach(string s in new[]{"31 位英雄的主池与补充池共收录 184 件纪念品。选中英雄，点击纪念品池可查看分组，输入名称或效果可搜索。点头像可对比其他英雄。",
-            "开局会提供一个英雄专属选项，其余为非专属。两种池子都能参与抽取。神秘商人的恩惠、拉泽尔的迈达斯补剂明确不参与开局。",
-            "开局标注依据客户端默认配置。与英雄初始攻击类型冲突的条目单列为待确认。限时特卖和特殊事件可能另有规则。"}){
+        var counts=db.heroes.SelectMany(h=>h.Souvenirs.Select(k=>Status(h,souvenirIndex[k]))).ToArray();
+        var excluded=String.Join("、",db.souvenirs.Where(s=>s.excluded).Select(s=>s.name));
+        foreach(string s in new[]{db.heroes.Length+" 位英雄的主池与补充池共收录 "+db.souvenirs.Length+" 件纪念品。选中英雄，点击纪念品池可查看分组，输入名称或效果可搜索。点头像可对比其他英雄。",
+            "在纪念品详情中查看五档强化数值。点击「强化百科」可按品质筛选。",
+            "开局会提供一个英雄专属选项，其余为非专属。两种池子都能参与抽取。"+(excluded.Length==0?"":excluded+"不参与开局。"),
+            "共 "+counts.Length+" 组英雄与纪念品搭配。"+String.Join("，",counts.GroupBy(a=>a).OrderBy(g=>g.Key).Select(g=>StatusText(g.Key)+" "+g.Count()+" 组"))+"。",
+            "近战和远程标签不决定能否在开局抽到。查看某位英雄的候选时，请点「只看开局」。限时特卖和特殊事件另计。"}){
             var t=Wrap(s,13);t.Margin=M(0,0,0,6);p.Children.Add(t);
         }
         var prefix="https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/";

@@ -168,23 +168,35 @@ public partial class Atlas {
         p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("神秘洗牌  ·  实验功能"));
         p.Children.Add(Wrap(ShuffleFullscreenNotice,13,Gold));
-        p.Children.Add(Wrap("打开洗牌页后，在奖励亮出前按 Ctrl + Alt + F8 开始或停止。只对前台 Dota 2 窗口画面做本地分析。青蓝圈表示属性书，红圈表示额外生命，黄圈表示 500 金币。实线圈表示已确认的位置，虚线圈表示根据换位轨迹推测的位置。标记可能有误，实时辅助存在账号风险。",13));
+        p.Children.Add(Wrap("在亮奖前点击「开始识别」，或在洗牌页按 Ctrl + Alt + F8。切换手册页面会保留进度。切出游戏时隐藏标记，切回后自动继续，已落定的标记会恢复并保留到洗牌结束。再次按快捷键或点击「停止识别」可提前结束。仅分析前台 Dota 2 画面。青蓝圈代表属性书，红圈代表额外生命，黄圈代表 500 金币。虚线圈和问号表示推测，漏看的换位可能导致误标或留空。实时辅助存在账号风险。",13));
         p.Children.Add(Chip("功能思路参考 · DotaHelper ↗",()=>OpenLink("https://github.com/beanbo/DotaHelper")));
         p.Children.Add(Section("强化百科"));
-        p.Children.Add(Wrap("选择英雄，打开强化百科，切换技能或纪念品。共 183 个技能、554 条技能强化和 238 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化，横线表示该档没有对应加成。魔晶与神杖标签取自游戏配置。",13));
-        p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 184 件。纪念品强化需配合相应纪念品使用。",13));
-        p.Children.Add(Wrap("普通至传说列出客户端配置的变化量。远古可以通过升阶等途径获得。额外技能等级依据同类强化的回放结算，其余标有 ≈ 的数值按传说与稀有的差值再递增一档，仅供参考。强化增幅等局内效果另计。",13));
+        var skillPools=db.heroes.Select(h=>db.augmentPools[h.id]).ToArray();
+        int skillCount=skillPools.Sum(pool=>pool.skills.Length);
+        int skillUpgrades=skillPools.Sum(pool=>pool.augments.Count(entry=>entry.pool!="增幅"));
+        int relicUpgrades=db.souvenirAugments.Values.Sum(entries=>entries.Length);
+        p.Children.Add(Wrap("选择英雄，打开强化百科，切换「技能」「纪念品」或「其他」。共 "+skillCount+" 个技能、"+skillUpgrades+" 条技能强化、"+relicUpgrades+" 条纪念品强化。点品质列筛选，重复点击取消。每个编号表示一条强化。魔晶与神杖标签取自游戏配置。",13));
+        p.Children.Add(Wrap("通用纪念品指多位英雄共享的纪念品。默认仅显示当前英雄池，点「全图鉴」可查 "+db.souvenirs.Length+" 件。纪念品强化需配合相应纪念品使用。",13));
+        AugmentPool other;
+        if(db.augmentPools.TryGetValue("_special",out other)&&other!=null&&other.augments!=null){
+            var categories=other.augments.GroupBy(entry=>entry.pool).Select(g=>g.Key+" "+g.Count()+" 条");
+            p.Children.Add(Wrap("「其他」共 "+other.augments.Length+" 条强化，含"+String.Join("、",categories)+"。通用装备可以筛选远古档。难度 3（宫廷小丑）起会出现邪异强化和纪念品。事件奖励按固定值展示，不参与品质筛选。",13));
+        }
+        if(skillPools.Any(pool=>pool.augments.Any(entry=>entry.pool=="增幅")))
+            p.Children.Add(Wrap("森海飞霞的「技能增幅」单列，不计入技能强化总数。增幅作用于同一件装备上的爆栗出击强化。",13));
+        p.Children.Add(Wrap("表格按普通、罕见、稀有、传说、远古五档列出单条强化的加成。同一编号下的各项效果同时生效。",13));
+        p.Children.Add(Wrap("「命运敕令」「追踪导弹」「太虚之径」的充能恢复时间均按百分比缩减。「太虚之径」从普通到远古的充能恢复时间分别减少 8%、12%、16%、20%、24%。",13));
         p.Children.Add(Chip("技能强化配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota_addons/dark_carnival/scripts/npc/npc_items_affixes.txt")));
         p.Children.Add(Chip("纪念品强化配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota_addons/dark_carnival/scripts/npc/npc_items_souvenir_affixes.txt")));
         p.Children.Add(Section("收集进度"));
         p.Children.Add(Wrap("「批量反选」会交换左侧筛选结果的勾选状态。先查看将勾选和取消的数量，再点「确认反选」。Esc 取消，确认后可一次撤销。",13));
-        p.Children.Add(Wrap("领到纪念品并击败首个首领后再勾选。古董成就只需打造 26 件指定古董中的 22 件，臂甲也计入。全部图鉴可继续记录全部 31 件古董。",13));
-        p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件的英雄按最终古董的合成路线推算。",13));
+        p.Children.Add(Wrap("领到纪念品并击败首个首领后再勾选。古董成就只需打造 "+db.achievementAntiques.Length+" 件指定古董中的 "+db.antiqueGoal+" 件，臂甲也计入。「全部图鉴」可继续记录全部 "+collectionIndex.Values.Count(item=>!item.Souvenir)+" 件古董。",13));
+        p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件列出可合成对应古董的英雄。",13));
         p.Children.Add(Wrap("手动记录会保存在本机当前 Windows 用户的 %LOCALAPPDATA%\\MidwayAtlas\\collection.json。不会同步 Steam 账号。",13));
         p.Children.Add(Chip("游戏成就配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489")));
         p.Children.Add(Section("Build 7041 更新"));
         p.Children.Add(Wrap("更新 31 件纪念品的效果说明、21 位英雄的技能强化和 14 件纪念品的强化。凤凰余烬的恒星生命增至 10 格，松鼠瞄准镜每关最多计入 5 名队长，短管枪筒的冷却缩短至 6 秒。",13));
-        p.Children.Add(Wrap("熊战士「怒意狂击」的叠层上限和重置时间合并为一项强化。凯「猛禽之舞」新增基础伤害强化，普通至传说依次为 +60、+80、+100、+120。游戏更新公告和配置已列出此项，实际获取途径待核实。",13));
+        p.Children.Add(Wrap("熊战士「怒意狂击」的叠层上限和重置时间合并为一项强化。凯「猛禽之舞」新增基础伤害强化，普通至传说依次为 +60、+80、+100、+120。",13));
         p.Children.Add(Wrap("技能基础数值也有调整。冰封禁制每秒伤害为 100/120/140/160，怒意狂击叠层上限为 6/7/8/9，护身甲盾额外护甲为 1/2/3/4，瘴气冷却为 17/15/13/11 秒，瘟疫守卫基础攻击力为 20/40/60/80。强化百科列的是在基础数值上的变化量。",13));
         p.Children.Add(Wrap("英雄装备池、纪念品池、合成配方和成就要求未变。原有收集进度可直接沿用。",13));
         p.Children.Add(Chip("游戏内更新公告（英文） ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/resource/localization/dark_carnival_game_mode_english.txt#L1095-L1366")));
@@ -200,7 +212,7 @@ public partial class Atlas {
             var t=Wrap(s,13);t.Margin=M(0,0,0,6);p.Children.Add(t);
         }
         p.Children.Add(Section("查询与计价"));
-        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格按基础状态展示，实际数值可能随局内强化和折扣改变。配方合计按这一层的材料标价和卷轴费计算。","手册离线运行。洗牌识别仅核对前台游戏窗口和进程名，不读取游戏内存。Dota 2 名称与图像归 Valve 所有。"}){
+        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格均为基础值。配方合计按这一层的材料标价和卷轴费计算。","手册离线运行。洗牌识别仅核对前台游戏窗口和进程名，不读取游戏内存。Dota 2 名称与图像归 Valve 所有。"}){
             var t=Wrap(s,13);t.Margin=M(0,0,0,7);p.Children.Add(t);
         }
         string prefix="https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/";

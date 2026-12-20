@@ -27,21 +27,21 @@ namespace MidwayAtlas {
     }
 
     internal enum Prize { Unknown, Gold, Life, Other, Attribute }
-    internal enum ShuffleStage { Waiting, Reveal, Tracking, Ready, Lost }
+    internal enum ShuffleStage { Waiting, Reveal, Tracking, Ready, Ended }
 
-    // Keep the settled layout intact. A brief obstruction of the board must
-    // not end a result, even when several players open boxes at once.
-    internal sealed class ShuffleResultTimer {
-        internal const int MinimumMs=10000, MaximumMs=45000, BoardGoneMs=1500;
-        readonly long shownAt;
-        long absentSince=-1;
-        internal ShuffleResultTimer(long ms) { shownAt=ms; }
-        internal bool Expired(long ms,double boardLevel) {
-            long elapsed=ms-shownAt;
-            if(elapsed>=MaximumMs)return true;
-            if(boardLevel>=.13)absentSince=-1;
-            else if(absentSince<0)absentSince=ms;
-            return elapsed>=MinimumMs && absentSince>=0 && ms-absentSince>=BoardGoneMs;
+    // Only positive observations from successive foreground frames can end a
+    // session. A missing frame is never an observation of an empty board.
+    internal sealed class ShuffleBoardExit {
+        long since=-1, last=-1;
+        int frames;
+        internal void Reset() { since=last=-1;frames=0; }
+        internal bool Observe(long ms,double level,double[] seats) {
+            int visible=0;
+            foreach(double sample in seats)if(sample>=.33)visible++;
+            if(level>=.13 || visible>4) { Reset();return false; }
+            if(last<0 || ms<=last || ms-last>330) { since=ms;frames=0; }
+            last=ms;
+            return ++frames>=14 && ms-since>=2800;
         }
     }
 
@@ -107,7 +107,15 @@ namespace MidwayAtlas {
         internal Prize[] Prizes {get;private set;}
         // Kept out of Prizes so a guess can never corroborate a later swap.
         internal Prize[] TentativePrizes {get;private set;}
-        ShuffleResultTimer resultTimer;
+        readonly ShuffleBoardExit boardExit=new ShuffleBoardExit();
+        bool interrupted,uncertainRound,missingMotion;
+        long lastGap,stableView=-1;
+        int weakRounds,unresolvedRounds;
+        long fingerprintAt=-1,openingSince=-1,trackingSince,closedSince=-1;
+        uint fingerprint;
+        int commonLids;
+        Prize[] beforeGap;
+        int[] origins;
         internal int[] LastPairs {get;private set;}
         internal double[] Margins {get;private set;}
         internal string PathReport {get;private set;}
@@ -129,8 +137,8 @@ namespace MidwayAtlas {
         // motion so that the end of one swap can't extend into the next one.
         readonly List<PathFrame> landing=new List<PathFrame>();
         long landed;
-        readonly int[] integral;
-        readonly int w,h,mapHeight,mapLeft,mapRight,mapTop,mapBottom;
+        int[] integral;
+        int w,h,mapHeight,mapLeft,mapRight,mapTop,mapBottom;
         internal int Left {get{return mapLeft;}}
         internal int Right {get{return mapRight;}}
         internal int Top {get{return mapTop;}}
@@ -140,15 +148,48 @@ namespace MidwayAtlas {
         bool dim;
         long dimSince=-1;
         int normalFrames;
-        readonly ShuffleGrid[] profiles;
+        ShuffleGrid[] profiles;
         readonly double[] gold=new double[24], life=new double[24], seat=new double[24];
         readonly Dictionary<ShuffleGrid,List<double[]>> readings=new Dictionary<ShuffleGrid,List<double[]>>();
         readonly Dictionary<ShuffleGrid,Queue<BookFrame>> bookHistory=new Dictionary<ShuffleGrid,Queue<BookFrame>>();
         readonly List<PathFrame> motion=new List<PathFrame>();
-        long last=-1, start, stable, moved, lastReveal, lastVote=-100;
+        long last=-1, stable, moved, lastReveal, lastVote=-100;
+        long revealHintUntil=-1;
+        bool revealSeen;
         double seatedLevel;
         long seatedSince=-1;
         internal ShuffleEngine(int width,int height) {
+            Configure(width,height);
+            Prizes=new Prize[24];
+            TentativePrizes=new Prize[24];
+            Status="等待奖励亮出";
+        }
+        internal void Resize(int width,int height) {
+            if(width==w && height==h)return;
+            // Vote vectors and path samples are indexed by cell. Only the
+            // sampler and short-lived pixel comparisons depend on resolution.
+            var old=Grid;
+            var votes=new Dictionary<ShuffleGrid,List<double[]>>(readings);
+            readings.Clear();bookHistory.Clear();
+            Configure(width,height);
+            if(old!=null)Grid=Nearest(old,profiles);
+            fingerprintAt=-1;
+            foreach(var g in profiles) {
+                var source=Nearest(g,votes.Keys);
+                if(source!=null)readings[g].AddRange(votes[source]);
+            }
+            Unavailable();
+        }
+        static ShuffleGrid Nearest(ShuffleGrid grid,IEnumerable<ShuffleGrid> choices) {
+            double distance=Double.MaxValue;
+            ShuffleGrid nearest=null;
+            foreach(var other in choices) {
+                double d=Math.Abs(other.ScaleX/other.ScaleY-grid.ScaleX/grid.ScaleY);
+                if(d<distance){distance=d;nearest=other;}
+            }
+            return nearest;
+        }
+        void Configure(int width,int height) {
             w=width; h=height;
             // The bottom row of lids is centred at y=261/480. All sampled
             // paths and their radii stay within the upper 60% of the frame.
@@ -175,27 +216,134 @@ namespace MidwayAtlas {
                 readings[profile]=new List<double[]>();
                 bookHistory[profile]=new Queue<BookFrame>();
             }
-            Prizes=new Prize[24];
-            TentativePrizes=new Prize[24];
-            Status="等待奖励亮出";
         }
 
-        void Fail(string why) { Stage=ShuffleStage.Lost;Status=why; }
+        internal void Unavailable() {
+            interrupted=true;
+            revealHintUntil=-1;
+            stableView=openingSince=seatedSince=closedSince=-1;
+            boardExit.Reset();
+        }
+        // Repeated delivery of the same surface is not evidence that a swap
+        // has finished. Read only the board crop shared by all capture paths.
+        bool Frozen(byte[] pixels,long ms) {
+            uint hash=2166136261;
+            for(int y=mapTop;y<mapBottom;y+=Math.Max(1,(mapBottom-mapTop)/23))
+                for(int x=mapLeft;x<mapRight;x+=Math.Max(1,(mapRight-mapLeft)/41)) {
+                    int p=4*(y*w+x);
+                    hash=unchecked((hash^(uint)(pixels[p]|pixels[p+1]<<8|pixels[p+2]<<16))*16777619);
+                }
+            if(fingerprintAt<0 || hash!=fingerprint) {
+                fingerprintAt=ms;fingerprint=hash;return false;
+            }
+            return ms-fingerprintAt>120;
+        }
+        bool PartlyOpened(long ms) {
+            int mask=0,count=0;
+            for(int i=0;i<24;i++)if(seat[i]>.33){mask|=1<<i;count++;}
+            if(count<8 || count>20){openingSince=-1;return false;}
+            commonLids&=mask;
+            int same=0;
+            for(int bits=commonLids;bits>0;bits&=bits-1)same++;
+            if(openingSince<0 || same<7){commonLids=mask;openingSince=ms;}
+            return ms-openingSince>=850;
+        }
+        // A late return may miss the entire reveal. Acquire the grid only if
+        // lids stand out against the spaces between them over several frames.
+        // Closed boxes alone cannot supply prize labels.
+        void FindClosedBoard(byte[] pixels,long ms) {
+            bool oldDim=dim,bestDim=false;
+            ShuffleGrid best=null;
+            double bestLevel=0;
+            for(int mode=0;mode<2;mode++) {
+                dim=mode==1;
+                BuildMap(pixels);
+                foreach(var g in profiles) {
+                    double level=Seated(g);
+                    if(level<.48 || level<=bestLevel)continue;
+                    int strong=0;
+                    for(int i=0;i<24;i++) {
+                        if(seat[i]<.44)continue;
+                        double between=g.X[i]+g.Pitch[i]*(i%6==5?-.5:.5);
+                        if(seat[i]-Area(between,g.Y[i],g.Pitch[i]*.07,4*g.ScaleY)>.28)strong++;
+                    }
+                    if(strong>=15){best=g;bestLevel=level;bestDim=dim;}
+                }
+            }
+            dim=oldDim;
+            if(best==null){closedSince=-1;return;}
+            if(closedSince<0)closedSince=ms;
+            if(ms-closedSince<190)return;
+            Grid=best;dim=bestDim;seatedLevel=bestLevel;
+            Stage=ShuffleStage.Tracking;trackingSince=stable=ms;
+            RememberGap();
+            Status=PartialReport="已定位箱子  ·  未看到亮奖，继续跟踪";
+        }
         void ResetReveal() {
             Stage=ShuffleStage.Waiting;Grid=null;dim=false;dimSince=-1;normalFrames=0;
             Status="等待奖励亮出";seatedSince=-1;lastVote=-100;
+            revealHintUntil=-1;
             ClearVotes();
         }
+        // Shops can put yellow icons in the right places. Until a reveal
+        // shows turning pages, only retain a short rolling lead-in. Old shop
+        // icons must not outvote a real prize when the scenes touch.
+        const int RevealWindow=8;
+        static bool LeftStaticLayout(List<double[]> votes,double[] current) {
+            if(votes.Count<RevealWindow)return false;
+            // A cut away from several stationary icons can look like a page
+            // turn. Discard both the icons and their colour history together.
+            int changed=0;
+            for(int i=0;i<24;i++) {
+                double first=votes[0][i];
+                if(first<68 || first>=326 || Math.Abs(first-current[i])<60)continue;
+                int n=1;
+                while(n<votes.Count && Math.Abs(votes[n][i]-first)<8)n++;
+                if(n==votes.Count && ++changed>=4)return true;
+            }
+            return false;
+        }
+        static bool ShowRevealHint(List<double[]> votes) {
+            if(votes.Count<RevealWindow)return false;
+            int coins=0,books=0;
+            for(int i=0;i<24;i++) {
+                int yellow=0,turns=0;
+                for(int n=votes.Count-RevealWindow;n<votes.Count;n++) {
+                    var v=votes[n];
+                    if(v[i]>=68 && v[i]<326 && v[24+i]<120)yellow++;
+                    if(v[48+i]>=55 && v[72+i]>0)turns++;
+                }
+                if(yellow>=5)coins++;
+                else if(turns>=2)books++;
+            }
+            return coins>=6 && books>=2;
+        }
         void ClearVotes() {
+            revealSeen=false;
             foreach(var q in readings.Values)q.Clear();
             foreach(var q in bookHistory.Values)q.Clear();
         }
         internal void Feed(byte[] pixels,long ms) {
-            if(Stage==ShuffleStage.Lost)return;
-            if(w<420||h<250||pixels==null||pixels.Length<w*h*4){Fail("画面太小，无法定位");return;}
-            if(last>=0 && (ms<last || (Stage==ShuffleStage.Tracking && ms-last>155))) {
-                Fail("画面中断，本轮不标记");return;
+            if(Stage==ShuffleStage.Ended)return;
+            if(w<420||h<250||pixels==null||pixels.Length<w*h*4){Unavailable();return;}
+            if(Stage==ShuffleStage.Tracking && Round<Rounds && Frozen(pixels,ms)) {
+                Unavailable();return;
             }
+            long gap=last<0?0:ms-last;
+            bool resumed=interrupted || gap>155 || gap<0;
+            if(resumed) {
+                if(gap>450 || gap<0)Unavailable();
+                if(Stage==ShuffleStage.Reveal && (interrupted || gap>450))lastReveal=ms;
+                if(Stage==ShuffleStage.Tracking && Round<Rounds) {
+                    if(gap>155 || gap<0) {
+                        lastGap=Math.Max(lastGap,gap);
+                        uncertainRound=true;
+                        PartialReport="采样间隔 "+gap+" ms · 已续接，受影响位置按推测处理";
+                        Status="已恢复跟踪  ·  正在核对箱子";
+                    }
+                }
+            }
+            interrupted=false;
             last=ms;
             if(Stage==ShuffleStage.Waiting || Stage==ShuffleStage.Reveal) {
                 int best=0, bestDim=0, bestNormal=0;
@@ -209,10 +357,16 @@ namespace MidwayAtlas {
                     if(hits>best){best=hits;candidate=g;}
                     if(hits>=6 && ms-lastVote>=38) {
                         var sample=new double[96];Array.Copy(gold,sample,24);Array.Copy(life,0,sample,24,24);
+                        var votes=readings[g];
+                        if(!revealSeen && LeftStaticLayout(votes,sample)) {
+                            votes.Clear();bookHistory[g].Clear();
+                        }
                         ReadBooks(pixels,g,ms,sample);
-                        // Keep early, unobscured views even at high capture rates.
-                        // The 11 s reveal timeout and 38 ms interval bound this list.
-                        readings[g].Add(sample);
+                        // Retain early unobstructed votes and bound the rolling tail
+                        // even if the game is paused with the prizes visible.
+                        if(!revealSeen && votes.Count>=RevealWindow)votes.RemoveAt(0);
+                        else if(votes.Count>=300)votes.RemoveAt(150);
+                        votes.Add(sample);
                     }
                 }
                 // A normal scene can begin with an orange fade. Give a sustained
@@ -231,15 +385,18 @@ namespace MidwayAtlas {
                             if(dimSince<0)dimSince=ms;
                             if(ms-dimSince>=110)dim=true;
                         } else { dim=false;dimSince=-1; }
+                        if(bestNormal<4 && bestDim<5)FindClosedBoard(pixels,ms);
+                        else closedSince=-1;
                         return;
                     }
-                    Grid=candidate;Stage=ShuffleStage.Reveal;start=ms;
-                    Status="核对属性书、生命和金币";
+                    Grid=candidate;Stage=ShuffleStage.Reveal;
                 }
-                if(ms-start>11000 || ms-lastReveal>1900) {
-                    ResetReveal();
-                    return;
+                // Keep the caption steady through the closing animation.
+                if(best>=6 && ms==lastVote && ShowRevealHint(readings[candidate])) {
+                    revealSeen=true;
+                    revealHintUntil=ms+1300;
                 }
+                Status=ms<revealHintUntil?"核对属性书、生命和金币":"等待奖励亮出";
                 if(best>=6)return;
             }
             BuildMap(pixels);
@@ -249,73 +406,184 @@ namespace MidwayAtlas {
                 foreach(var g in profiles) {
                     double s=Seated(g);if(s>max){chosen=g;max=s;}
                 }
-                if(max<.47){seatedSince=-1;return;}
+                if(max<.47){
+                    seatedSince=-1;
+                    if(ms-lastReveal>4200)ResetReveal();
+                    return;
+                }
                 Grid=chosen;
                 if(seatedSince<0)seatedSince=ms;
                 if(ms-seatedSince<142)return;
-                if(readings[Grid].Count<4 || !CommitPrizes(readings[Grid])){Fail("奖励被遮挡，本轮不标记");return;}
-                Stage=ShuffleStage.Tracking;stable=ms;seatedLevel=max;
+                var votes=readings[Grid];
+                if(votes.Count==0)foreach(var other in readings.Values)if(other.Count>votes.Count)votes=other;
+                int n=votes.Count;
+                bool verified=n>0 && CommitPrizes(votes);
+                if(n<4 || !verified) {
+                    Demote();
+                    PartialReport="亮奖画面不足，已保留可推测的奖励";
+                }
+                ClearVotes();
+                Stage=ShuffleStage.Tracking;trackingSince=stable=ms;seatedLevel=max;
                 Status="已合箱  ·  等待换位";return;
             }
+            // A board cannot finish during the first swaps. Ignore a menu or
+            // a long effect covering the field during that opening interval.
+            if((Stage==ShuffleStage.Ready || ms-trackingSince>=5800) && boardExit.Observe(ms,level,seat)) {
+                Stage=ShuffleStage.Ended;Status="神秘洗牌已结束";return;
+            }
             if(Stage==ShuffleStage.Ready) {
-                if(resultTimer.Expired(ms,level))Fail("本轮已结束");
                 return;
             }
-            if(ms-start>35000 || (motion.Count==0 && ms-stable>4200)) {
-                Fail("未能确认连续换位，本轮不标记");return;
+            // A complete exchange can take place while the user is away.
+            // Preserve the seven-round fast path. With fewer visible swaps,
+            // wait for a sustained return to rest, beyond a normal intermission.
+            bool seated=level>seatedLevel*.73;
+            if(seated) {
+                if(stableView<0)stableView=ms;
+            } else stableView=-1;
+            // A short late exchange may fit entirely in the gap after a
+            // landing. Store the pre-gap positions before following new paths.
+            if(gap>155 && LateSwap && pendingPaths!=null)RecoverRound(ms);
+            bool hiddenLateSwap=LateSwap && motion.Count==0 && gap>155;
+            if((hiddenLateSwap || gap>=(LateSwap?360:850)) && Round<Rounds) {
+                if(pendingPaths!=null)RecoverRound(ms);
+                else if(motion.Count!=0 && ms-moved>1820)ClearMotion();
+                if(Round<Rounds)RememberGap();
+            }
+            if(Round==Rounds) {
+                if(ms-stable>=490 && level>=.25)Settle();
+                return;
+            }
+            if(missingMotion && ms-trackingSince>5800 && PartlyOpened(ms)) {
+                Settle();return;
+            }
+            if(motion.Count==0 && stableView>=0 && ms-trackingSince>5800 &&
+               (Round>0 || missingMotion) && ms-stableView>=(Round>=4?1250:2300)) {
+                Settle();return;
             }
             // The first high board average can precede the last diagonal
             // landing. Check the seats and the background between them.
             if(pendingPaths!=null) {
-                if(level<seatedLevel*.73){PathFailure();return;}
+                if(!seated){RecoverRound(ms);return;}
                 for(int i=0;i<24;i++)landingPeaks[i]=Math.Max(landingPeaks[i],seat[i]);
                 if(ms>landing[landing.Count-1].Time)landing.Add(Evidence(ms));
                 // The longest diagonal can still be descending when most
                 // of the board has settled. Never extend a fast swap.
                 if(ms-landed<(DenseCandidate()?120:80))return;
                 Array.Copy(landingPeaks,seat,24);
-                if(!KeepCertain(pendingPaths)){PathFailure();return;}
+                if(!KeepCertain(pendingPaths)){RecoverRound(ms);return;}
                 FinishRound(ms);return;
             }
             if(motion.Count==0) {
-                if(level>seatedLevel*.73) {
+                if(seated) {
                     seatedLevel=Math.Max(seatedLevel*.996,level);
-                    if(Round==Rounds && ms-stable>490) {
-                        Stage=ShuffleStage.Ready;resultTimer=new ShuffleResultTimer(ms);
-                        string counts="实线确认 "+targetsByRound[Rounds-1]+"  ·  虚线推测 "+tentativeByRound[Rounds-1];
-                        Status="换位结束  ·  "+counts;
-                        ResultSummary="完成 7 / 7 轮  ·  "+counts+"\n"+
-                            "逐轮有效采样  "+String.Join("   ",samplesByRound)+"\n"+
-                            "逐轮候选对数  "+String.Join("   ",pairsByRound)+"\n"+
-                            "逐轮实线确认  "+String.Join("   ",targetsByRound)+"\n"+
-                            "逐轮虚线推测  "+String.Join("   ",tentativeByRound)+"\n"+
-                            "末轮采样 "+captured+" 帧  ·  最长间隔 "+longestGap+" ms"+
-                            (PartialReport==null?"":"\n"+PartialReport);
-                    }
                     return;
                 }
-                if(Round==Rounds) { Fail("换位次数异常，本轮不标记");return; }
                 moved=ms;
             }
-            if(ms-moved>1820 || motion.Count>135){Fail("箱子未停稳，本轮不标记");return;}
+            if(ms-moved>1820 || motion.Count>135){
+                ClearMotion();uncertainRound=true;RememberGap();
+                Status="重新定位箱子  ·  已保留进度";
+                return;
+            }
             if(level<seatedLevel*.85) {
                 motion.Add(Evidence(ms));return;
             }
-            if(motion.Count<4 || ms-moved<72 || ms-moved>motion.Count*55) {
-                if(ms-moved>=72)Fail("换位画面不足，本轮不标记");
-                motion.Clear();return;
-            }
+            if(ms-moved<72 && !uncertainRound){motion.Clear();return;}
             captured=motion.Count;
+            if(captured<4 || ms-moved>captured*55)uncertainRound=true;
+            LastPairs=null;
             if(!Resolve()){
                 if(pendingPaths!=null){
                     landing.Add(Evidence(ms));
                     Array.Copy(seat,landingPeaks,24);landed=ms;return;
                 }
-                PathFailure();return;
+                RecoverRound(ms);return;
             }
             FinishRound(ms);
         }
-        void PathFailure() {
+
+        // Look for two glimpses of the lids on opposite sides. Discount
+        // occupied seats and a midpoint still lit after the boxes landed.
+        // Use only for tentative routes, never to verify a solid mark.
+        double EdgeSupport(int i,int j) {
+            double first=0,second=0;
+            int edge=i*8+(j-i);
+            double background=0;
+            foreach(var f in landing)
+                background=Math.Max(background,f.Response[edge*5+4]);
+            foreach(var f in motion) {
+                double fill=(f.Response[40*i]+f.Response[40*j])*.5;
+                double near=.65*f.Both[edge*2]+.35*f.Response[edge*5+1];
+                double mid=.65*f.Both[edge*2+1]+.35*f.Response[edge*5+3];
+                double v=Math.Max(near,mid*.78)*(1-.5*background)*(1-Math.Min(.95,fill*1.1));
+                if(v>=first){second=first;first=v;}
+                else second=Math.Max(second,v);
+            }
+            return first*1.15+second*.85;
+        }
+
+        // Use a time-independent vote from both sides of the exchange while
+        // the originating seats are empty. Partial motion can start on either
+        // side of the crossing and cannot be normalized to a complete sweep.
+        bool RescuePartial() {
+            // A single glimpse next to a short interruption can still show
+            // several simultaneous, isolated horizontal/vertical exchanges.
+            // Never use one frame to infer a diagonal or an idle lid.
+            bool glimpse=motion.Count==1 && captured==1 && LateSwap && lastGap>155 && lastGap<360;
+            if(!glimpse && (motion.Count<2 || captured-repeats<2))return false;
+            var votes=new double[24,24];
+            for(int i=0;i<24;i++){
+                double low=1,total=0;
+                foreach(var f in motion) {
+                    double here=f.Response[40*i];
+                    low=Math.Min(low,here);total+=here;
+                }
+                votes[i,i]=low*.65+total*.35/motion.Count;
+                for(int j=i+1;j<=Math.Min(23,i+7);j++) {
+                    if(Math.Abs(i%6-j%6)>1)continue;
+                    votes[i,j]=EdgeSupport(i,j);
+                }
+            }
+            double[] margin;
+            var routes=new PairCover(votes).Solve(out margin);
+            int count=0;
+            for(int i=0;i<24;i++)if(routes[i]>i)count++;
+            if(count<4 || count>10)return false;
+            // An unassigned seat is not proof of a stationary box. Infer
+            // stationary routes only if all ten exchanges were accounted for.
+            int strong=0;
+            for(int i=0;i<24;i++) {
+                int j=routes[i];
+                if(j<i)continue;
+                // On dim boards even a stationary lid can be faint. Require
+                // agreement with the timed cover and continuous visibility.
+                bool dimSeat=i==j && dim && LastPairs!=null && LastPairs[i]==i &&
+                             seat[i]>=.24 && !motion.Exists(f=>f.Response[40*i]<.24);
+                double threshold=i!=j ? .45 : dimSeat ? .24 : .50;
+                if(glimpse) {
+                    var f=motion[0];
+                    bool axial=j-i==1 || j-i==6;
+                    int edge=i*8+(j-i);
+                    if(!axial || margin[i]<.30 || votes[i,j]<.70 ||
+                       Math.Max(f.Response[i*40],f.Response[j*40])>.30 ||
+                       Math.Min(seat[i],seat[j])<.40 ||
+                       f.Both[edge*2]<.55) {
+                        routes[i]=routes[j]=-1;continue;
+                    }
+                }
+                if((i==j && count!=10) || margin[i]<.13 || votes[i,j]<threshold){
+                    routes[i]=routes[j]=-1;continue;
+                }
+                if(j!=i)strong++;
+            }
+            if(strong<(glimpse?4:3))return false;
+            LastPairs=routes;Margins=margin;
+            CommitPaths(new Prize[24],routes,false);
+            return true;
+        }
+
+        void RecoverRound(long ms) {
             PathReport="第 "+(Round+1)+" 轮 · "+paired+"/10 对 · "+captured+" 帧 · "+Math.Round(100*quality)+" 分";
             string why=pendingPaths==null?"换位轨迹不足":
                 confirmedCount<0?"箱子还没停稳，画面再次变化":
@@ -332,15 +600,105 @@ namespace MidwayAtlas {
                 "有效采样 "+(captured-repeats)+" 帧  ·  动作跨度 "+span+" ms\n"+
                 "轨迹采样重复 "+repeats+" 次  ·  最长连续重复 "+longestHold+" ms\n"+
                 "最长采样间隔 "+longestGap+" ms  ·  分析尺寸 "+w+" × "+h;
-            Fail("第 "+(Round+1)+" 轮"+why+"，停止标记");
+            PartialReport="第 "+(Round+1)+" 轮"+why+"，已按推测继续";
+            // A short or interrupted sweep makes the timed fit unreliable.
+            // Prefer visible segments. Keep the old cover only if enough
+            // exchanges were found, and only on the tentative layer.
+            if(!RescuePartial()) {
+                bool partial=uncertainRound || longestGap>155 || longestHold>155;
+                if(LastPairs!=null && paired>=(partial?8:4) && quality>=.25 && captured-repeats>=4)
+                    CommitPaths(new Prize[24],LastPairs,false);
+                else { RememberGap();unresolvedRounds++; }
+            }
+            uncertainRound=true;
+            FinishRound(ms);
+        }
+        void ClearMotion() {
+            motion.Clear();landing.Clear();pendingPaths=null;
+            stableView=-1;
+        }
+        void Demote() {
+            for(int i=0;i<24;i++) {
+                if(IsTarget(Prizes[i]))TentativePrizes[i]=Prizes[i];
+                Prizes[i]=Prize.Unknown;
+            }
+        }
+        void RememberGap() {
+            Demote();
+            if(missingMotion)return;
+            missingMotion=true;
+            // Preserve both hypotheses until the board settles. If the game
+            // paused too, the remaining swaps can still add up to seven.
+            beforeGap=(Prize[])TentativePrizes.Clone();
+            origins=new int[24];
+            for(int i=0;i<24;i++)origins[i]=i;
+            PartialReport="部分换位不可见 · 正在复核剩余轨迹";
+        }
+        // Work back through the observed paths. A missing swap can only
+        // connect neighbours. Widen the set for every additional unseen move.
+        void EstimateHiddenSwap(int radius) {
+            RememberGap();
+            var guesses=new Prize[24];
+            foreach(var kind in new[]{Prize.Gold,Prize.Attribute,Prize.Life}) {
+                var support=new double[24];
+                int limit=Array.FindAll(beforeGap,p=>p==kind).Length;
+                for(int i=0;i<24;i++) {
+                    int origin=origins[i];
+                    if(origin<0)continue;
+                    int count=0,hits=0;
+                    for(int j=0;j<24;j++) {
+                        if(Math.Abs(origin%6-j%6)>radius || Math.Abs(origin/6-j/6)>radius)continue;
+                        count++;
+                        if(beforeGap[j]==kind)hits++;
+                    }
+                    support[i]=(double)hits/count;
+                }
+                for(int k=0;k<limit;k++) {
+                    int best=Array.IndexOf(support,Max(support));
+                    if(support[best]<.80)break;
+                    guesses[best]=kind;support[best]=0;
+                }
+            }
+            TentativePrizes=guesses;
+            PartialReport="部分换位不可见 · 仅保留相邻候选中较一致的推测";
+        }
+        static double Max(double[] values) {
+            double max=0;
+            foreach(double value in values)max=Math.Max(max,value);
+            return max;
+        }
+        void Settle() {
+            if(Round<Rounds || unresolvedRounds>0) {
+                // Short gaps can hide an entire fast move. Never leave stale
+                // solid rings when the observed sequence is incomplete.
+                EstimateHiddenSwap(Rounds-Round+unresolvedRounds);
+            }
+            Stage=ShuffleStage.Ready;
+            string counts="实线确认 "+Array.FindAll(Prizes,IsTarget).Length+
+                          "  ·  虚线推测 "+Array.FindAll(TentativePrizes,IsTarget).Length;
+            Status=(Round<Rounds?"换位有缺帧":"换位结束")+"  ·  "+counts;
+            if(!Array.Exists(Prizes,IsTarget) && !Array.Exists(TentativePrizes,IsTarget))
+                Status="箱子已落定  ·  缺少可靠位置";
+            ResultSummary="观测到 "+Round+" / 7 轮  ·  "+counts+"\n"+
+                "逐轮有效采样  "+String.Join("   ",samplesByRound)+"\n"+
+                "逐轮候选对数  "+String.Join("   ",pairsByRound)+"\n"+
+                "逐轮实线确认  "+String.Join("   ",targetsByRound)+"\n"+
+                "逐轮虚线推测  "+String.Join("   ",tentativeByRound)+"\n"+
+                "轨迹不足 "+weakRounds+" 轮  ·  末轮最长间隔 "+longestGap+" ms"+
+                (PartialReport==null?"":"\n"+PartialReport)+
+                (PathDetail==null?"":"\n最近一次复核  "+PathReport+"\n"+PathDetail);
         }
         void FinishRound(long ms) {
+            if(uncertainRound || longestHold>155 || longestGap>155) {
+                Demote();weakRounds++;
+            }
+            longestGap=Math.Max(longestGap,lastGap);
+            uncertainRound=false;lastGap=0;
             samplesByRound[Round]=captured-repeats;
             pairsByRound[Round]=paired;
             int solid=targetsByRound[Round]=Array.FindAll(Prizes,IsTarget).Length;
             int dashed=tentativeByRound[Round]=Array.FindAll(TentativePrizes,IsTarget).Length;
-            motion.Clear();landing.Clear();pendingPaths=null;stable=ms;Round++;
-            if(solid+dashed==0){Fail("已无可追踪的奖励，停止标记");return;}
+            ClearMotion();stable=ms;Round++;
             Status="已跟踪 "+Round+" / "+Rounds+" 轮  ·  确认 "+solid+"  ·  推测 "+dashed;
         }
 
@@ -420,20 +778,31 @@ namespace MidwayAtlas {
         void CommitBooks(List<double[]> votes) {
             var scores=new double[24];
             var candidates=new List<int>();
+            int obscured=-1;
             for(int i=0;i<24;i++) {
                 if(Prizes[i]==Prize.Gold || Prizes[i]==Prize.Life)continue;
-                int valid=0,strong=0,blue=0;
+                int valid=0,strong=0,blue=0,early=0,late=0;
                 double total=0;
                 foreach(var v in votes) {
                     double score=v[48+i];if(score<0)continue;
                     valid++;total+=score;
                     if(score>=55)strong++;
-                    if(v[72+i]>0)blue++;
+                    if(v[72+i]>0) {
+                        blue++;
+                        if(valid<=votes.Count/3)early++;
+                        if(valid>votes.Count*2/3)late++;
+                    }
                 }
                 // Even a sustained bright spell must show repeated transitions
                 // between blue and pale pixels. The banner masks the top row.
                 if(valid<12 || strong<5 || strong*5<valid || blue<3 || blue*20<valid)continue;
                 scores[i]=total/valid;
+                // A title over the far row can suppress the mean brightness
+                // change. Require repeated blue/page transitions before and
+                // after it and keep that weaker label on the tentative layer.
+                if(i<6 && valid>=24 && scores[i]>=30 && scores[i]<40 &&
+                   blue*3>=valid && early>=3 && late>=3)
+                    obscured=obscured==-1?i:-2;
                 candidates.Add(i);
             }
             // Do not fill missing slots from the expected count. If too many
@@ -441,6 +810,10 @@ namespace MidwayAtlas {
             candidates.Sort((a,b)=>scores[b].CompareTo(scores[a]));
             double limit=candidates.Count>4?scores[candidates[4]]+7:0;
             foreach(int i in candidates)if(scores[i]>=Math.Max(limit,i<6?40:57))Prizes[i]=Prize.Attribute;
+            if(obscured>=0 && candidates.Count==4 && Array.FindAll(Prizes,p=>p==Prize.Attribute).Length==3) {
+                Prizes[obscured]=Prize.Unknown;
+                TentativePrizes[obscured]=Prize.Attribute;
+            }
         }
         // In the top row the banner can hide a prize for most of the reveal.
         // Require a sustained visible interval as well as enough votes overall.
@@ -509,7 +882,7 @@ namespace MidwayAtlas {
             if(count>=8 && count+obscured.Count<=12)
                 foreach(int cell in obscured)if(Prizes[cell]!=Prize.Life)Prizes[cell]=Prize.Gold;
             CommitBooks(votes);
-            ClearVotes(); return count>=6 && count<=12;
+            return count>=6 && count<=12;
         }
 
         // Summed area of the selected lid colour. A lid is a broad patch, not a lone bright pixel.
@@ -763,6 +1136,11 @@ namespace MidwayAtlas {
                 if(IsTarget(reward))estimates[to]=reward;
             }
             if(partial && !Array.Exists(next,IsTarget) && !Array.Exists(estimates,IsTarget))return false;
+            if(origins!=null) {
+                var movedOrigins=new int[24];
+                for(int i=0;i<24;i++)movedOrigins[i]=routes[i]<0?-1:origins[routes[i]];
+                origins=movedOrigins;
+            }
             Prizes=next;TentativePrizes=estimates;
             return true;
         }
@@ -793,11 +1171,11 @@ namespace MidwayAtlas {
             for(int k=1;k<left.Count;k++) {
                 int b=left[k];
                 if(!PossibleExchange(a,b))continue;
-                double score=costs[a,b];
+                double score=costs[a,b]*.35+EdgeSupport(a,b);
                 if(left.Count==4) {
                     int c=left[k==1?2:1],d=left[k==3?2:3];
                     if(!PossibleExchange(c,d))continue;
-                    score+=costs[c,d];
+                    score+=costs[c,d]*.35+EdgeSupport(c,d);
                 }
                 if(score>best){second=best;best=score;winner=k;}
                 else second=Math.Max(second,score);

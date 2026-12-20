@@ -469,7 +469,7 @@ public partial class Atlas {
         var text=Wrap(c.Name,12,White);text.LineHeight=15;At(g,text,0,2);
         b.Content=g;At(row,b);markButtons[c.Id]=b;
         string type=c.Souvenir?(c.Owners.Count==1?c.Owners.First().name+"专属":"纪念品"):c.Counts?"计入古董成就":"仅计入全部图鉴";
-        b.ToolTip=CollectionTip(c.Name+"  ·  "+type+"\n"+c.Intro+(c.Component?"\n英雄按相关成品配方推算。":""));
+        b.ToolTip=CollectionTip(c.Name+"  ·  "+type+"\n"+c.Intro+(c.Component?"\n列出可合成对应古董的英雄。":""));
         AutomationProperties.SetAutomationId(b,"collect."+c.Id);
         if(heroPage){b.ToolTip=c.Name+"  ·  木偶王或更高难度通关";return row;}
         var owners=CompactButton("›",()=>ShowOwners(c.Id));owners.FontSize=18;owners.Padding=M();
@@ -512,7 +512,7 @@ public partial class Atlas {
             string note;
             if(focusId!=null){
                 var c=collectionIndex[focusId];
-                note=c.Souvenir?StatusText(Status(h,souvenirIndex[c.Id]))+"  ·  "+PoolName(h,souvenirIndex[c.Id]):c.Component?"按成品配方推算":"古董候选池";
+                note=c.Souvenir?OpeningLabel(h,souvenirIndex[c.Id])+"  ·  "+PoolName(h,souvenirIndex[c.Id]):c.Component?"对应成品英雄池":"古董候选池";
             }else{
                 var parts=new List<string>();
                 if(score.Souvenirs!=0)parts.Add("纪念品 "+score.Souvenirs);
@@ -529,9 +529,10 @@ public partial class Atlas {
             var b=Btn("",()=>SelectRank(h),"查看缺项 "+h.name);b.Content=row;b.Tag=score;b.Padding=M(8,7,9,7);b.Margin=M(2,1,5,4);
             b.HorizontalContentAlignment=HorizontalAlignment.Stretch;Chosen(b,filterHero==h);
             var names=String.Join("、",score.Missing.Select(c=>c.Name));
-            b.ToolTip=concise?CollectionTip(h.name+"  ·  "+names):CollectionTip(h.name+"  ·  可补收 "+score.Missing.Length+" 件\n"+names);
+            bool showOpening=focusId!=null&&collectionIndex[focusId].Souvenir;
+            b.ToolTip=concise?CollectionTip(h.name+"  ·  "+names+(showOpening?"\n"+note:"")):CollectionTip(h.name+"  ·  可补收 "+score.Missing.Length+" 件\n"+names);
             AutomationProperties.SetAutomationId(b,"missing."+h.id);
-            AutomationProperties.SetHelpText(b,score.Missing.Length+" 件，"+names);
+            AutomationProperties.SetHelpText(b,score.Missing.Length+" 件，"+names+(showOpening?"。"+note:""));
             UpdatePreview(b);ranks.Children.Add(b);rankButtons[h.id]=b;
         }
     }

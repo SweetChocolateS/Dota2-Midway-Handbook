@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.7.0")]
-[assembly: AssemblyInformationalVersion("1.1.7")]
+[assembly: AssemblyVersion("1.1.8.0")]
+[assembly: AssemblyInformationalVersion("1.1.8")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -134,7 +134,7 @@ public partial class Atlas : Window {
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
         InitCollection();
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
-        Closed+=delegate {ClearHint();shuffleWasPinned=false;CloseShuffle();};
+        Closed+=delegate {ClearHint();ShutdownShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
     }
     void FitLayout(double w,double h){
@@ -221,8 +221,10 @@ public partial class Atlas : Window {
             onScan?"关闭预览并返回收集进度，不导入截图":"查看成就截图，确认后导入  ·  Ctrl+V");
         HeaderAction(albumButton,onAlbum?"‹  返回图鉴":"收集进度",
             onAlbum?"返回刚才查看的图鉴  ·  Esc":"查看和管理收集进度");
-        HeaderAction(shuffleButton,shuffleOpen?"返回手册":"神秘洗牌",
-            shuffleOpen?"结束识别，返回之前的页面  ·  Esc":"跟踪箱子换位，标记属性书、额外生命和 500 金币");
+        bool live=shuffleSession!=null;
+        HeaderAction(shuffleButton,shuffleOpen?"返回手册":live?"洗牌中":"神秘洗牌",
+            shuffleOpen?(live?"返回之前的页面，识别继续  ·  Esc":"返回之前的页面  ·  Esc"):
+            live?"查看神秘洗牌进度或停止识别":"跟踪箱子换位，标记属性书、额外生命和 500 金币");
         HeaderAction(aboutButton,AboutOpen?"关闭说明":"资料说明",AboutOpen?"返回之前的页面  ·  Esc":"查看数据来源和操作说明");
     }
     // Shuffle and help share a single layer. A completed screenshot preview
@@ -280,7 +282,7 @@ public partial class Atlas : Window {
         if((e.Key==Key.F8||e.SystemKey==Key.F8) &&
            Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt) && shuffleSource==null){
             e.Handled=true;
-            if(!e.IsRepeat){if(!shuffleOpen)ShowShuffle();ToggleLive();}
+            if(!e.IsRepeat){if(!shuffleOpen && shuffleSession==null)ShowShuffle();ToggleLive();}
             return;
         }
         if(e.Key==Key.V&&(Keyboard.Modifiers&ModifierKeys.Control)!=0&&(!(Keyboard.FocusedElement is TextBox)||HasClipboardShot())){
