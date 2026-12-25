@@ -11,3 +11,5 @@ collection.json*
 Verify.cs
 !/tests/Check.ps1
 !/tests/ContinuityChecks.cs
+!/tests/ScanPreviewChecks.cs
+!/tests/CatalogChecks.cs

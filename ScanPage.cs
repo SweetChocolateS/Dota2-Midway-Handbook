@@ -123,12 +123,20 @@ public partial class Atlas {
             RejectScan("剪贴板里没有可读取的单张截图。请用 Win + Shift + S 截取完整图标区，再按 Ctrl + V。");
         }catch(Exception){RejectScan("无法读取剪贴板，请稍后再试或从文件导入。");}
     }
+    void SetScanBusy(bool busy){
+        readingShot=busy;
+        scanPaste.IsEnabled=scanFile.IsEnabled=scanLayout.IsEnabled=scanMerge.IsEnabled=!busy;
+        scanReplace.IsEnabled=!busy&&pending!=null&&pending.Unresolved==0;
+        scanAccept.IsEnabled=!busy&&pending!=null;
+        scanAccept.Opacity=scanAccept.IsEnabled?1:.45;
+    }
     async void ReadShot(string path,BitmapSource bitmap){
         if(readingShot)return;
         OpenScan();
-        ResetScan("正在本机识别图标和完成状态…");
-        readingShot=true;
-        scanPaste.IsEnabled=scanFile.IsEnabled=false;
+        // Keep the last editable preview intact until a replacement is ready.
+        SetScanBusy(true);
+        scanChange.Foreground=C(Amber);
+        scanChange.Text=pending==null?"正在本机识别图标和完成状态…":"正在识别新截图，成功后将替换当前预览。";
         int generation=++scanRequest;
         try{
             if(scanner==null)scanner=new ShotScanner(db,Picture);
@@ -143,7 +151,7 @@ public partial class Atlas {
             if(scanning&&generation==scanRequest)RejectScan(ex is InvalidDataException?ex.Message:
                 "无法读取这张图片。请检查文件是否完整，或改用游戏原始 PNG 截图。");
         }finally{
-            if(generation==scanRequest){readingShot=false;scanFile.IsEnabled=scanPaste.IsEnabled=true;}
+            if(generation==scanRequest)SetScanBusy(false);
         }
     }
     // Keep the warning inside the app so an always-on-top window cannot
@@ -176,7 +184,11 @@ public partial class Atlas {
     }
     void RejectScan(string reason){
         OpenScan();
-        ResetScan(reason);
+        if(pending==null)ResetScan(reason);
+        else{
+            ScanSummary();
+            reason+="\n\n已保留上一张截图和手动勾选，可继续核对。";
+        }
         scanWarningText.Text=reason;
         AutomationProperties.SetHelpText(scanWarningOK,"截图识别失败。"+reason+" 收集进度未改变。");
         scanPane.IsEnabled=false;
@@ -237,8 +249,14 @@ public partial class Atlas {
         }
     }
     void ResetScan(string info){
-        pending=null;scanPreview.Source=null;replaceCategory=false;checkedScan.Clear();
-        scanPaste.IsEnabled=scanFile.IsEnabled=true;
+        SetScanBusy(false);
+        // Switching to another tool cancels only the in-flight read.
+        if(pending!=null){
+            ScanSummary();
+            footer.Text="新截图识别已取消    /    保留上次预览与勾选    ·    尚未导入";
+            return;
+        }
+        scanPreview.Source=null;replaceCategory=false;checkedScan.Clear();
         scanTitle.Text="识别成就截图";scanLabel.Text="英雄通关   /   古董   /   纪念品";
         scanEmpty.Visibility=Visibility.Visible;
         scanHelp.Text="用 Win + Shift + S 截取完整浮窗或全部彩色和灰色图标。请用原图，避免缩小或拉伸。";
@@ -257,14 +275,15 @@ public partial class Atlas {
         scanMerge.Visibility=scanReplace.Visibility=Visibility.Hidden;
         scanChange.Text=info;Grid.SetColumn(scanChange,0);Grid.SetColumnSpan(scanChange,3);
         scanChange.Foreground=C(Amber);
-        scanAccept.IsEnabled=false;scanAccept.Opacity=.45;scanAccept.Content="确认导入";
+        scanAccept.Content="确认导入";
         footer.Foreground=C(Muted);footer.Text="截图识别    /    尚未更改任何记录";scanScroll.ScrollToTop();
     }
     Collectible ScanObject(string id){return pending.Kind==ShotScanner.Heroes?victories[id]:collectionIndex[id];}
     void ShowResult(ShotScanner.Result result,BitmapSource src){
+        var preview=new CroppedBitmap(src,new Int32Rect(result.X,result.Y,result.W,Math.Min(result.H,src.PixelHeight-result.Y)));
         pending=result;
         scanEmpty.Visibility=Visibility.Collapsed;
-        scanPreview.Source=new CroppedBitmap(src,new Int32Rect(result.X,result.Y,result.W,Math.Min(result.H,src.PixelHeight-result.Y)));
+        scanPreview.Source=preview;
         checkedScan.Clear();checkedScan.UnionWith(result.Found);
         scanFilter=result.Colored==result.Candidates.Length?1:0;replaceCategory=false;
         bool hero=result.Kind==ShotScanner.Heroes;
@@ -278,9 +297,8 @@ public partial class Atlas {
         if(result.Unresolved>0)scanNote.Text="部分图标不够清晰，缺项可能不完整。请核对金色项目，或重新截图。";
         scanNote.Foreground=C(result.Review.Count>0?Gold:Muted);
         scanMerge.Visibility=scanReplace.Visibility=Visibility.Visible;
-        scanReplace.IsEnabled=result.Unresolved==0;
         Grid.SetColumn(scanChange,2);Grid.SetColumnSpan(scanChange,1);
-        scanAccept.IsEnabled=true;scanAccept.Opacity=1;
+        SetScanBusy(false);
         footer.Text="识别预览    /    尚未写入进度    ·    返回或按 Esc 放弃";
         RenderScan();
     }
@@ -337,7 +355,7 @@ public partial class Atlas {
         ResizeScan();
     }
     void CommitScan(){
-        if(!scanning||ToolOpen||pending==null||readingShot)return;
+        if(!scanning||ToolOpen||ScanWarningOpen||pending==null||readingShot)return;
         var next=new HashSet<string>(collected);
         if(replaceCategory&&pending.Unresolved==0)next.ExceptWith(pending.Candidates);
         next.UnionWith(checkedScan);

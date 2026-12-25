@@ -18,13 +18,14 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.8.0")]
-[assembly: AssemblyInformationalVersion("1.1.8")]
+[assembly: AssemblyVersion("1.1.9.0")]
+[assembly: AssemblyInformationalVersion("1.1.9")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
 public class Route { public Part[] ingredients {get;set;} public int scroll {get;set;} public int total {get;set;} }
 public class Item {
+    public string[] aliases {get;set;}
     public string id {get;set;} public string name {get;set;} public string english {get;set;}
     public string kind {get;set;} public int cost {get;set;} public string intro {get;set;}
     public string[] stats {get;set;} public Route[] routes {get;set;} public string note {get;set;}
@@ -96,7 +97,8 @@ public partial class Atlas : Window {
         using(var stream=Resource("art."+file)){if(stream==null)return null;var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=stream;b.EndInit();b.Freeze();images[file]=b;return b;}
     }
     Border Pic(string key,double w,double h){var b=B(null,"#303740","#414953",3);b.Width=w;b.Height=h;b.ClipToBounds=true;var img=Picture(key);if(img!=null){b.Background=new ImageBrush(img){Stretch=Stretch.UniformToFill};}else{var t=T("◇",Math.Max(12,h*0.52),Gold);t.HorizontalAlignment=HorizontalAlignment.Center;b.Child=t;} return b;}
-    public Atlas(){
+    public Atlas() : this(null) {}
+    internal Atlas(string collectionDirectory){
         db=Data<Catalog>("catalog.json");index=db.items.ToDictionary(x=>x.id);
         souvenirIndex=db.souvenirs.ToDictionary(x=>x.id);
         souvenirOwners=db.heroes.SelectMany(h=>h.Souvenirs.Select(id=>new {id,h})).ToLookup(x=>x.id,x=>x.h);
@@ -132,7 +134,7 @@ public partial class Atlas : Window {
         gearPool.SelectionChanged+=(s,e)=>PoolSelected(gearPool);
         query.TextChanged+=(s,e)=>{if(!updating)RefreshNav(null);}; query.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Down&&nav.SelectedItem!=null){((ListBoxItem)nav.SelectedItem).Focus();e.Handled=true;}};
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
-        InitCollection();
+        InitCollection(collectionDirectory);
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
         Closed+=delegate {ClearHint();ShutdownShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
@@ -196,8 +198,10 @@ public partial class Atlas : Window {
         ClearHint();
         var b=ButtonAt(point);
         if(b==null||b.IsEnabled||ScanWarningOpen)return;
-        if(b==scanAccept || b==scanPaste || b==scanFile)
-            actionHint.Text=readingShot?"正在识别图片，请稍候。":"请先粘贴、拖入或选择一张成就截图。";
+        if(readingShot && scanning && !ToolOpen && (b==scanAccept || b==scanPaste || b==scanFile || b==scanReplace || b==scanMerge || scanLayout.IsAncestorOf(b)))
+            actionHint.Text="正在识别图片，请稍候。";
+        else if(b==scanAccept || b==scanPaste || b==scanFile)
+            actionHint.Text="请先粘贴、拖入或选择一张成就截图。";
         else if(b==scanReplace)actionHint.Text="部分图标未识别，暂时只能补勾。请换清晰的截图再同步。";
         else if(b==undoButton)actionHint.Text="还没有可以撤销的收集操作。";
         else if(b==batchButton || b==invertButton)
@@ -332,10 +336,14 @@ public partial class Atlas : Window {
         if(row.Tag is Hero && text.Children.Count>1)text.Children[1].Visibility=compactEntries?Visibility.Collapsed:Visibility.Visible;
     }
     string Identity(object o){return o is Hero?((Hero)o).name:((Item)o).id;}
+    static bool ItemNameMatches(Item item,string q){
+        return Has(item.name,q)||Has(item.english,q)||
+            (item.aliases!=null && item.aliases.Any(alias=>Has(alias,q)));
+    }
     // Search the ingredient tree, while keeping individual components out of the catalog.
     bool Matches(Item i,string q,HashSet<string> seen){
         if(!seen.Add(i.id))return false;
-        if(Has(i.name,q)||Has(i.english,q))return true;
+        if(ItemNameMatches(i,q))return true;
         return i.routes.SelectMany(r=>r.ingredients).Any(p=>Matches(index[p.id],q,seen));
     }
     void RefreshNav(string preferred){
@@ -346,7 +354,7 @@ public partial class Atlas : Window {
         if(heroesMode)records=db.heroes.Where(h=>Has(h.name,q)||Has(h.english,q)||h.aliases.Any(a=>Has(a,q)))
             .OrderBy(h=>h.name=="水晶室女"?0:1).ThenBy(h=>h.name,StringComparer.Create(CN,false)).Cast<object>();
         else records=db.items.Where(i=>i.kind==(page==Page.Gear?"gear":"antique")&&Matches(i,q,new HashSet<string>()))
-            .OrderBy(i=>Has(i.name,q)||Has(i.english,q)?0:1).ThenBy(i=>i.name,StringComparer.Create(CN,false)).Cast<object>();
+            .OrderBy(i=>ItemNameMatches(i,q)?0:1).ThenBy(i=>i.name,StringComparer.Create(CN,false)).Cast<object>();
         updating=true;nav.Items.Clear();ListBoxItem match=null;
         foreach(var obj in records){var h=obj as Hero;var i=obj as Item;
             var row=Entry(obj,h!=null?h.name:i.name,h!=null?h.english:null,h!=null?h.name:i.id);

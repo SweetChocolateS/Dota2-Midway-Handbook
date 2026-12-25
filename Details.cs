@@ -165,7 +165,7 @@ public partial class Atlas {
         var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册  /  资料说明",22,White,true));
         var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
         p.Children.Add(Section("收集进度与截图识别"));
-        p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。英雄通关进度与物品收集独立记录。",13));
+        p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。新截图识别失败时会保留上一张预览和手动勾选。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("神秘洗牌  ·  实验功能"));
         p.Children.Add(Wrap(ShuffleFullscreenNotice,13,Gold));
         p.Children.Add(Wrap("在亮奖前点击「开始识别」，或在洗牌页按 Ctrl + Alt + F8。切换手册页面会保留进度。切出游戏时隐藏标记，切回后自动继续，已落定的标记会恢复并保留到洗牌结束。再次按快捷键或点击「停止识别」可提前结束。仅分析前台 Dota 2 画面。青蓝圈代表属性书，红圈代表额外生命，黄圈代表 500 金币。虚线圈和问号表示推测，漏看的换位可能导致误标或留空。实时辅助存在账号风险。",13));
@@ -194,6 +194,9 @@ public partial class Atlas {
         p.Children.Add(Wrap("点击物品可切换收集状态。点击右侧英雄，查看该英雄还有哪些物品没收集。古董中间件列出可合成对应古董的英雄。",13));
         p.Children.Add(Wrap("手动记录会保存在本机当前 Windows 用户的 %LOCALAPPDATA%\\MidwayAtlas\\collection.json。不会同步 Steam 账号。",13));
         p.Children.Add(Chip("游戏成就配置 ↗",()=>OpenLink("https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/dota/pak01_dir/scripts/dark_carnival_game_mode_achievements.vdata#L433-L489")));
+        p.Children.Add(Section("Build 7052 资料更新"));
+        p.Children.Add(Wrap("古董「正义之斧」与游戏图纸同名。古董目录和收集进度也能用旧名「复仇者之斧」搜索。已收集标记自动沿用。",13));
+        p.Children.Add(Wrap("与 Build 7041 相比，英雄候选池、配方、强化数值和成就要求未变。",13));
         p.Children.Add(Section("Build 7041 更新"));
         p.Children.Add(Wrap("更新 31 件纪念品的效果说明、21 位英雄的技能强化和 14 件纪念品的强化。凤凰余烬的恒星生命增至 10 格，松鼠瞄准镜每关最多计入 5 名队长，短管枪筒的冷却缩短至 6 秒。",13));
         p.Children.Add(Wrap("熊战士「怒意狂击」的叠层上限和重置时间合并为一项强化。凯「猛禽之舞」新增基础伤害强化，普通至传说依次为 +60、+80、+100、+120。",13));

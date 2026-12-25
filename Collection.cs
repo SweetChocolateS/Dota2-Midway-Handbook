@@ -64,8 +64,8 @@ public partial class Atlas {
     List<Collectible> visibleMarks=new List<Collectible>();
     List<HeroScore> scores=new List<HeroScore>();
 
-    void InitCollection(){
-        storePath=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MidwayAtlas");
+    void InitCollection(string collectionDirectory){
+        storePath=collectionDirectory??System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MidwayAtlas");
         collectionStore=new CollectionStore(storePath);
         collected=collectionStore.Load();
         foreach(var h in db.heroes){
@@ -397,7 +397,7 @@ public partial class Atlas {
         }
         var scope=collectionIndex.Values.Where(c=>(fullAlbum||c.Counts)&&(filterKind==0||(filterKind==1)==c.Souvenir)
             &&(filterKind!=1||subtype==0||(subtype==1?c.Owners.Count>1:c.Owners.Count==1))
-            &&(Has(c.Name,q)||Has(c.English,q))).OrderBy(c=>c.Souvenir?1:0)
+            &&(c.Souvenir?(Has(c.Name,q)||Has(c.English,q)):ItemNameMatches(index[c.Id],q))).OrderBy(c=>c.Souvenir?1:0)
             .ThenBy(c=>c.Component||c.Souvenir&&c.Owners.Count==1?1:0).ThenBy(c=>c.Name,alphabet).ToList();
         // Rank distinct unmarked items across both types, independent of the left-side editing filter.
         var unmarked=scope.Where(c=>!collected.Contains(c.Id)).ToList();

@@ -2,12 +2,13 @@
 // The WPF test uses an off-screen overlay and a dormant session (no worker).
 using System;
 using System.Reflection;
+using System.IO;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using R=System.Drawing.Rectangle;
 
-class ContinuityChecks {
+partial class ContinuityChecks {
     const BindingFlags B=BindingFlags.NonPublic|BindingFlags.Public|BindingFlags.Instance;
     static object Call(object o,string name,params object[] args) {
         return o.GetType().GetMethod(name,B).Invoke(o,args);
@@ -251,12 +252,68 @@ class ContinuityChecks {
             "curse unlock at difficulty 3");
         Call(window,"ToggleSouvenirs",false);
     }
+    // Test rendering independently of detection. Use three known rewards and
+    // three lower-confidence ones on different rows, plus an unmarked 150.
+    static void SeedRings(object engine) {
+        var known=(Array)Get(engine,"Prizes");
+        var estimated=(Array)Get(engine,"TentativePrizes");
+        Type type=known.GetType().GetElementType();
+        Array.Clear(known,0,known.Length);
+        Array.Clear(estimated,0,estimated.Length);
+        known.SetValue(Enum.Parse(type,"Other"),0);
+        string[] kinds={"Gold","Life","Attribute"};
+        for(int i=0;i<kinds.Length;i++){
+            known.SetValue(Enum.Parse(type,kinds[i]),4+i*3);
+            estimated.SetValue(Enum.Parse(type,kinds[i]),15+i*3);
+        }
+    }
+    static void CheckRings(Canvas layer,object grid,string stage) {
+        var x=(double[])Get(grid,"X");
+        var y=(double[])Get(grid,"Y");
+        string[] labels={"500","+1","属性"};
+        string[] colors={"#FFFFD844","#FFFF6472","#FF45D5FF"};
+        int[] slots={4,7,10,15,18,21};
+        int rings=0,badges=0;
+        foreach(UIElement element in layer.Children){
+            if(element is System.Windows.Shapes.Ellipse)rings++;
+            var badge=element as Border;
+            if(badge!=null&&!Double.IsNaN(badge.Width))badges++;
+        }
+        bool valid=rings==12&&badges==6;
+        for(int i=0;i<slots.Length;i++){
+            int slot=slots[i],outline=0,tint=0,labelsHere=0;
+            bool dashed=i>=3;
+            foreach(UIElement element in layer.Children){
+                var ring=element as System.Windows.Shapes.Ellipse;
+                if(ring!=null && Math.Abs(Canvas.GetLeft(ring)+ring.Width/2-x[slot])<.01 &&
+                   Math.Abs(Canvas.GetTop(ring)+ring.Height/2-y[slot])<.01){
+                    valid&=(ring.StrokeDashArray!=null&&ring.StrokeDashArray.Count>0)==dashed;
+                    if(ring.Stroke.ToString()=="#FF000000")outline++;
+                    if(ring.Stroke.ToString()==colors[i%3])tint++;
+                }
+                var badge=element as Border;
+                if(badge!=null && Math.Abs(Canvas.GetLeft(badge)+badge.Width/2-x[slot])<.01 &&
+                   Canvas.GetTop(badge)>y[slot] && Canvas.GetTop(badge)<y[slot]+40){
+                    labelsHere++;
+                    valid&=badge.Background.ToString()==colors[i%3] &&
+                        ((TextBlock)badge.Child).Text==labels[i%3]+(dashed?"?":"");
+                }
+            }
+            valid&=outline==1&&tint==1&&labelsHere==1;
+        }
+        Check(valid,stage+" shows only the three prize types at their correct seats, with matching colors, labels and confidence");
+    }
     [STAThread] static int Main(string[] args) {
         var application=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
         app=Assembly.LoadFrom(args[0]);
-        var window=(Window)New("Atlas");
+        // Run even the first catalog load against a private directory.
+        string folder=Path.Combine(Path.GetTempPath(),"MidwayAtlasChecks-"+Guid.NewGuid().ToString("N"));
+        var window=(Window)New("Atlas",folder);
         try {
+            CheckCurrentBuild(window);
+            CheckSavedAlias(window,folder);
             CheckCatalog(window);
+            CheckScanPreview(window);
             CheckRevealHint();
             var flow=New("ShuffleFlow");
             var board=Scene(852,480,true);
@@ -271,9 +328,7 @@ class ContinuityChecks {
             Call(flow,"Suspend","focus",false,false);
             Frame(flow,board,161430);
             Check(engine==Get(flow,"Engine") && (bool)Get(flow,"Tracking"),"same engine after focus loss");
-            // Seed a known outcome here. Real motion is covered by replay tests.
-            var marks=(Array)Get(engine,"Prizes");
-            marks.SetValue(Enum.ToObject(marks.GetType().GetElementType(),1),4);
+            SeedRings(engine);
             engine.GetType().GetProperty("Round",B).SetValue(engine,7,null);
             Call(engine,"Settle");
             var result=Frame(flow,board,162500);
@@ -284,6 +339,8 @@ class ContinuityChecks {
             Call(window,"ShowUpdate",result);
             var overlay=(Window)Get(window,"shuffleOverlay");
             Check(overlay.IsVisible && ((Canvas)Get(overlay,"layer")).Children.Count>=4,"WPF ring rendered");
+            CheckRings((Canvas)Get(overlay,"layer"),Get(result,"Grid"),"live overlay");
+            CheckRings((Canvas)Get(window,"shuffleMarkers"),Get(window,"previewGrid"),"handbook preview");
             Call(window,"RecallShuffle");
             Call(window,"CloseShuffle");
             Check(Get(window,"shuffleSession")==session,"page change keeps session");
@@ -295,6 +352,9 @@ class ContinuityChecks {
             Call(window,"ShowUpdate",restored);
             Check(overlay.IsVisible && Get(overlay,"signature")!=null,"same window restored after 120 seconds");
             Check(((Border)Get(window,"shuffleReport")).Visibility==Visibility.Visible,"round report remains selected");
+            CheckRings((Canvas)Get(overlay,"layer"),Get(restored,"Grid"),"restored overlay");
+            Call(window,"RecallShuffle");
+            CheckRings((Canvas)Get(window,"shuffleMarkers"),Get(window,"previewGrid"),"reopened handbook preview");
             var dark=Frame(flow,black,282560);
             Call(window,"ShowUpdate",dark);
             for(int i=1;i<=40;i++)Frame(flow,black,282560+i*100);
@@ -303,6 +363,7 @@ class ContinuityChecks {
             Call(window,"ShowUpdate",resized);
             Check(overlay.IsVisible && ((R)Get(overlay,"previous")).Width==640 &&
                   ((Array)Get(resized,"Marks")).GetValue(4).ToString()=="Gold","resize preserves labels");
+            CheckRings((Canvas)Get(overlay,"layer"),Get(resized,"Grid"),"resized overlay after black frames");
             for(int i=0;i<20;i++)Frame(flow,gone,288000+i*100);
             Call(flow,"Suspend","focus",false,false);
             var after=Frame(flow,board,489000);
@@ -316,8 +377,16 @@ class ContinuityChecks {
             Call(window,"ShowUpdate",end);
             Check(Get(window,"shuffleSession")==null && Get(window,"shuffleOverlay")==null &&
                 Get(window,"settledMarks")!=null,"release overlay and keep handbook record");
+            CheckRings((Canvas)Get(window,"shuffleMarkers"),Get(window,"previewGrid"),"handbook record after session end");
             return 0;
         } catch(Exception e){Console.Error.WriteLine(e);return 1;}
-        finally {Call(window,"ShutdownShuffle");window.Close();application.Shutdown();}
+        finally {
+            Call(window,"ShutdownShuffle");window.Close();application.Shutdown();
+            if(Directory.Exists(folder)){
+                File.Delete(Path.Combine(folder,"collection.json"));
+                File.Delete(Path.Combine(folder,"collection.json.bak"));
+                Directory.Delete(folder);
+            }
+        }
     }
 }
