@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -174,8 +174,8 @@ public partial class Atlas {
         p.Children.Add(Wrap("在亮奖前点击「开始识别」，或在洗牌页按 Ctrl + Alt + F8。切换手册页面会保留进度。切出游戏时隐藏标记，切回后自动继续，已落定的标记会恢复并保留到洗牌结束。再次按快捷键或点击「停止识别」可提前结束。仅分析前台 Dota 2 画面。青蓝圈代表属性书，红圈代表额外生命，黄圈代表 500 金币。虚线圈和问号表示推测，漏看的换位可能导致误标或留空。实时辅助存在账号风险。",13));
         p.Children.Add(Chip("功能思路参考 · DotaHelper ↗",()=>OpenLink("https://github.com/beanbo/DotaHelper")));
         p.Children.Add(Section("强化模拟"));
-        p.Children.Add(Wrap("按 Ctrl+M 或点顶栏「强化模拟」。在左上角选择英雄，点装备加入物品栏，选择当前孔，再点普通到远古的数值。悬停品级数值能预览变化。选纪念品后，中间会自动显示它的强化。",13));
-        p.Children.Add(Wrap("「本件」和「全身」可以一次填满多个孔。「复制六格」会复制所选装备和强化。多个增幅只在同件装备上相加。点右上方「说明」可查看操作方法，点「模拟条件」设置命中、层数、目标和面板数值。",13));
+        p.Children.Add(Wrap("按 Ctrl+M 或点顶栏「强化模拟」。在左上角选择英雄，点物品栏空格选装备，双击已有装备可换装，右击可卸下。点右下角「选择纪念品」。点「选择强化」选品级，再到「所有强化」点孔镶嵌。悬停已装孔看实际强化，空孔看预览。点高亮的「当前所选」换强化，右击取消选择。",13));
+        p.Children.Add(Wrap("「本件」和「全身」可以一次填满多个孔。「单孔」可连续镶嵌。「清空所有强化」只取下强化和邪异，能整批撤销。多个增幅只在同件装备上相加。点右上方「说明」可查看操作方法，点「模拟条件」设置命中、层数、目标和面板数值。",13));
         p.Children.Add(Wrap("模拟使用手册的基础数值与配方。技能伤害按减免前数值展示，条件效果按选项计算。每位英雄单独保存到 %LOCALAPPDATA%\\MidwayAtlas\\simulations，与收集进度分开。",13));
         p.Children.Add(Section("强化百科"));
         var skillPools=db.heroes.Select(h=>db.augmentPools[h.id]).ToArray();

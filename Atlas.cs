@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("本局英雄识别、装备池与配方、纪念品、强化百科、强化模拟和收集进度")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.10.0")]
-[assembly: AssemblyInformationalVersion("1.1.10")]
+[assembly: AssemblyVersion("1.1.11.0")]
+[assembly: AssemblyInformationalVersion("1.1.11")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }

@@ -229,6 +229,8 @@ public sealed partial class SimEngine {
         if(key.StartsWith(Relic,StringComparison.Ordinal)&&!plan.relics.Contains(key))return "未选"+Relics[key].name;
         if(pool=="神杖"&&!plan.HasScepter())return "需要神杖";
         if(pool=="魔晶"&&!plan.shard)return "需要魔晶";
+        if(key==plan.hero)foreach(string skill in Gems[id].skills)
+            if(!SkillReady(plan,skill))return "需要"+Data.powers[skill].gate;
         return null;
     }
     public string Blocked(SimPlan plan,SimSlot slot,string id) {

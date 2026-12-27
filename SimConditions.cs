@@ -21,6 +21,10 @@ public sealed partial class SimEngine {
             if(registered.Add(id))list.Add(new SimCondition{Id=id,Title=label,Group=shared?"面板与目标":group,Icon=shared?Heroes[p.hero].name:art,Initial=initial,Max=max});
         };
         Action<string,string> count=(id,label)=>add(id,label,0,99999);
+        group="额外加成";art=Heroes[p.hero].name;
+        add("bonus_cast","额外施法距离",0,9999);
+        add("extra_hp","额外生命上限",0,99999);
+        add("extra_mana","额外魔法上限",0,99999);
         foreach(var k in p.relics){
             var x=k.Substring(Relic.Length);group=Relics[k].name;art=k;
             switch(x){
@@ -95,6 +99,7 @@ public sealed partial class SimEngine {
             }
         }
         foreach(var a in Book.augmentPools[p.hero].skills){
+            if(!SkillReady(p,a.id))continue;
             group=a.name;art=a.id;
             switch(a.id){
                 case "arc_warden_flux_dc":count("flux_seconds","持续作用的秒数");break;

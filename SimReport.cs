@@ -11,7 +11,7 @@ public partial class Atlas {
     StackPanel reportList;
     ScrollViewer reportScroll;
     void BuildSimReport(){
-        simRight=G(new[]{38.0,33,29,-1});simRight.Margin=M(10,3,7,5);At(simCols,B(simRight,Panel,Line,7),0,4);
+        simRight=G(new[]{38.0,33,29,-1});simRight.Margin=M(10,3,7,5);At(simCols,SimSurface(simRight),0,4);
         reportHead=G();At(simRight,reportHead);
         reportTab=G();At(simRight,reportTab,1);
         reportLegend=G();At(simRight,reportLegend,2);
@@ -54,10 +54,10 @@ public partial class Atlas {
         var view=blocks.Where(b=>!simOnlyChanged||b.Lines.Any(z=>z.Modified||z.Source)||b.Group==3&&simulation.Slots[b.Index].Count!=0)
             .OrderBy(b=>BlockKey(b)==simTarget?0:simFilter==0&&b.Affected?1:2).ToArray();
         if(view.Length==0){
-            var empty=Wrap(simOnlyChanged?"没有变化的数值。镶嵌强化后会显示对比结果。":simFilter==2?"还没有选择纪念品。":"先从左侧选择一件装备。",12);
+            var empty=Wrap(simOnlyChanged?"没有变化的数值。镶嵌强化后会显示对比结果。":simFilter==2?"还没有选择纪念品。":"点击物品栏中的空格即可选择装备。",12);
             empty.Margin=M(6,9,6,9);reportList.Children.Add(empty);
             var fix=SimBtn(simOnlyChanged?"显示全部数值":simFilter==2?"去选纪念品":"去选装备",()=>{
-                if(simOnlyChanged){simOnlyChanged=false;RenderSimReport(true);}else ChangeSimPool(simFilter==2?2:0);
+                if(simOnlyChanged){simOnlyChanged=false;RenderSimReport(true);}else OpenPool(simFilter==2);
             },true);
             fix.HorizontalAlignment=HorizontalAlignment.Left;fix.Margin=M(5,0);reportList.Children.Add(fix);
         }
@@ -69,7 +69,7 @@ public partial class Atlas {
         if(top)reportScroll.ScrollToTop();
     }
     Border ReportBlock(SimBlock b,bool focus,bool open){
-        var panel=Stack();var card=B(panel,SimInset,focus?"#415968":"#30404D",5);
+        var panel=Stack();var card=B(panel,SimInset,focus?"#846C52":"#393846",2);
         card.Margin=M(0,0,4,7);
         string art=b.Id=="hero"?SimHero.name:b.Icon;
         int col=art==null?0:b.Id=="hero"?simSmall?36:47:simSmall?28:35;
@@ -90,7 +90,7 @@ public partial class Atlas {
             if(b.Group==1&&focus){ShowSimLevels();return;}
             simTarget=BlockKey(b);RenderSimReport(true);
         },false);
-        head.Background=C(focus?"#293844":"#222E38");head.BorderThickness=M();head.Padding=M(6,5,6,5);head.Margin=M();
+        head.Background=C(focus?"#373040":"#292734");head.BorderThickness=M();head.Padding=M(6,5,6,5);head.Margin=M();
         string hint=name+"  ·  "+info;
         if(!String.IsNullOrEmpty(b.Note))hint+="\n"+b.Note;
         if(b.Group==1||b.Id=="hero")hint+=focus?"\n点击调整等级":"\n点击置顶并查看所有数值";

@@ -16,30 +16,9 @@ public partial class Atlas {
         return sim.Gems[key].pool=="事件 NPC"?"#87DED2":gradeColors[grade];
     }
     string GemGrade(string key,int grade){
-        var g=sim.Gems[key];if(g.pool=="事件 NPC")return "固定";
+        var g=sim.Gems[key];if(g.pool=="事件 NPC")return key.EndsWith("life_broker_shop_discount",StringComparison.Ordinal)?"远古":"固定";
         if(g.pool=="邪异·负面")return new[]{"Ⅰ","Ⅱ","Ⅲ","Ⅳ"}[grade];
         return gradeNames[grade];
-    }
-    string GemSymbol(string key){
-        return key==SimEngine.Stat?"属":key==SimEngine.Active?"技":key==SimEngine.Charge?"充":key==SimEngine.Support?"增":"事";
-    }
-    string GemTag(SimStone stone,int cells){
-        string id=stone.id;
-        if(id==SimEngine.Stat)return "属性";
-        if(id==SimEngine.Active)return "主动";
-        if(id==SimEngine.Charge)return "充能";
-        if(id==SimEngine.Support||id==SimEngine.Acorn)return "增幅";
-        var a=sim.Gems[id];string first=a.rows[0].label;
-        if(first.Contains("冷却")||first.Contains("恢复时间"))return "冷却";
-        if(first.Contains("技能等级"))return "等级";
-        if(first.Contains("伤害")&&first.Length>4)return "伤害";
-        if(first.Contains("持续时间"))return "时长";
-        if(first.Contains("范围"))return "范围";
-        if(first.Contains("攻击速度"))return "攻速";
-        if(first.Contains("充能"))return "充能";
-        if(first.Contains("距离"))return "距离";
-        int max=cells<=3?4:2;
-        return first.Substring(0,Math.Min(max,first.Length));
     }
     string GemArt(Augment g){
         if(sim.Owners[g.id]=="_special")return null;
@@ -76,7 +55,7 @@ public partial class Atlas {
         }return String.Join("\n",list);
     }
     void BuildSimGems(){
-        gemPanel=G(new[]{39.0,35,27,-1});gemPanel.Margin=M(9,3,7,5);At(simMiddle,B(gemPanel,Side,Line,7),2);
+        gemPanel=G(new[]{39.0,35,27,-1});gemPanel.Margin=M(9,3,7,5);At(simMiddle,SimSurface(gemPanel),2);
         gemTabs=G();At(gemPanel,gemTabs);gemOptions=G(null,new[]{-1.0,117,65});At(gemPanel,gemOptions,1);
         gemSearch=G();At(gemOptions,gemSearch);At(gemSearch,SimSearch("搜索强化",out gemFind,()=>{if(!simIgnore){RenderGemList();gemScroll.ScrollToTop();}}));
         gemLegend=G();At(gemPanel,gemLegend,2);
@@ -119,9 +98,9 @@ public partial class Atlas {
         }
         At(strip,types);var modes=SimTabs(scopeNames,simScope,i=>{
             simScope=i;RenderSimGems();
-            SimNotice(i==0?"点击一个品级数值打入当前孔":i==1?"下一次选择将填满当前装备，随后回到单孔":"下一次选择将覆盖已装备的全部孔，随后回到单孔");
+            SimNotice(i==0?"单孔模式可连续镶嵌相同品级的强化，每次点孔可单独撤销":i==1?"下一次选择将填满目标装备，随后回到单孔":"下一次选择将覆盖已装备的全部孔，随后回到单孔");
         },simTight?11:12);
-        modes.ToolTip="单孔更换选中孔，本件或全身可用同一种强化覆盖全部孔。邪异可独占空孔或附在已有强化上";
+        modes.ToolTip="单孔模式可连续点击不同孔位，本件或全身只批量执行一次。邪异可独占空孔或附在已有强化上";
         At(strip,modes,0,2);FillGrid(gemTabs,strip);
         foreach(var b in gemOptions.Children.OfType<Button>().ToArray())gemOptions.Children.Remove(b);
         string filter=simSkill==""?(simGemTab==0?"全部技能":simGemTab==2?"已选纪念品":simGemTab==1?"装备说明":"事件 / 邪异"):
@@ -129,23 +108,22 @@ public partial class Atlas {
         var choose=SimBtn(filter,PickGemFilter,simSkill!="",filter,simSmall?11:12);
         choose.Content=T(filter+(simGemTab==1?"":" ▾"),simSmall?11:12,simSkill==""?Muted:Gold);
         choose.Padding=M(2,3,2,3);choose.Margin=M(5,0,1,0);At(gemOptions,choose,0,1);
-        bool hasCurse=simGemTab==3&&CurrentSlot.gems.Any(z=>z!=null&&(z.curse!=null||sim.Gems[z.id].pool=="邪异·负面"));
-        var erase=SimBtn(hasCurse?"去邪异":"清强化",()=>ClearGem(true),false,"只清除当前装备的"+(hasCurse?"邪异效果":"所有强化")+"，可撤销",11);
-        erase.Padding=M(2,3,2,3);erase.Margin=M(4,0,1,0);At(gemOptions,erase,0,2);
+        var overview=SimBtn("所有强化",ShowAllAugments,false,"查看与编辑已镶嵌的强化",11);
+        overview.Padding=M(1,3,1,3);overview.Margin=M(4,0,1,0);At(gemOptions,overview,0,2);
         var legend=GemColumns();legend.Margin=M(3,0,10,0);
         if(simLow){
-            var btn=SimBtn(simCompactSearch?"收起筛选 ▴":"搜索 / 筛选 ▾",ToggleGemSearch,false,"展开搜索、筛选和清除强化",10.5);
+            var btn=SimBtn(simCompactSearch?"收起筛选 ▴":"搜索 / 筛选 ▾",ToggleGemSearch,false,"展开搜索、筛选和所有强化",10.5);
             btn.MinHeight=18;btn.Padding=M();btn.Foreground=C(simCompactSearch?Gold:Muted);SimQuiet(btn);At(legend,btn);
-        }else At(legend,T(simGemTab==3?"特殊效果":simScope==0?"点击数值镶嵌":simScope==1?"填满本件":"填满全身",simTight?10:11,simScope==0?Soft:Gold));
+        }else At(legend,T(simGemTab==3?"特殊效果":simScope==0?"选择强化品级":simScope==1?"填满本件":"填满全身",simTight?10:11,simScope==0?Soft:Gold));
         for(int i=0;i<5;i++){
             var text=T(simGemTab==3?new[]{"Ⅰ","Ⅱ","Ⅲ","Ⅳ","固定"}[i]:gradeNames[i],simSmall?11:12,simGemTab==3&&i==4?SimMint:gradeColors[i],true);
             text.HorizontalAlignment=HorizontalAlignment.Center;At(legend,text,0,i+1);
         }
-        FillGrid(gemLegend,legend);RenderGemList();
+        FillGrid(gemLegend,legend);RenderGemList();DrawQuickFilters();DrawSelectorBars();
     }
     Grid GemColumns(){return G(null,new[]{simTight?-2.25:simSmall?-2.36:-2.7,-1,-1,-1,-1,-1});}
     IEnumerable<Augment> SimChoices(){
-        if(simGemTab==0)return db.augmentPools[plan.hero].augments;
+        if(simGemTab==0)return sim.EligibleSkills(plan);
         if(simGemTab==2){
             var ids=plan.relics.ToList();ids.Reverse();
             return ids.SelectMany(k=>db.souvenirAugments[k]);
@@ -159,18 +137,18 @@ public partial class Atlas {
     void RenderGemList(){
         gemList.Children.Clear();string q=gemFind.Text.Trim();
         if(simGemTab==2&&plan.relics.Count==0){
-            GemEmpty("先在左侧选中纪念品，这里会出现它对应的强化。","选择纪念品",()=>ChangeSimPool(2));return;
+            GemEmpty("先选择纪念品，这里会出现对应的强化。","选择纪念品",()=>OpenPool(true));return;
         }
         if(simGemTab==3&&simSkill=="")GemEmpty("邪异可独占空孔，也可附在已有强化上。事件强化使用固定值。",null,null);
-        var options=SimChoices().Where(a=>(simSkill==""||a.skills.Contains(simSkill)||a.pool==simSkill)
-            &&(q==""||Has(GemOwner(a),q)||Has(a.pool,q)||a.rows.Any(r=>Has(r.label,q)))).ToArray();
+        var options=SimChoices().Where(a=>GemMatchesFilter(a,simSkill)
+            &&(q==""||Has(GemOwner(a),q)||Has(a.pool,q)||sim.IsPassive(a)&&Has("被动",q)||a.skills.Any(id=>sim.Skills.ContainsKey(id)&&Has(sim.SkillKind(id),q))||a.rows.Any(r=>Has(r.label,q)))).ToArray();
         if(options.Length==0){GemEmpty("当前筛选没有可用强化。","清空筛选",()=>SetSimTab(simGemTab));return;}
         string last=null;
         foreach(var a in options){
             string owner=GemOwner(a),gate=sim.Gate(plan,a.id);
             string id=GemArt(a);
             if(owner!=last){
-                var section=G(null,new[]{id==null?0.0:simLow?24:29,-1,simLow?0:95});
+                var section=G(null,new[]{id==null?0.0:simLow?24:30,-1,simTight?90:115});
                 if(id!=null){
                     var pic=Pic(id,simLow?19:23,simLow?19:23);pic.HorizontalAlignment=HorizontalAlignment.Left;At(section,pic);
                 }
@@ -178,11 +156,16 @@ public partial class Atlas {
                 head.ToolTip=owner;At(section,head,0,1);
                 string chip=gate??(a.pool=="通用装备"?"仅本件":a.pool=="邪异·负面"?"独立或附加":a.pool=="事件 NPC"?"固定品级":"");
                 if(chip==""&&id!=null&&simulation.Powers.ContainsKey(id)){
-                    var block=simulation.Powers[id];if(block.Rank>0)chip="等级 "+(block.Rank+block.Bonus);
+                    var block=simulation.Powers[id];if(block.Rank>0){
+                        string tag=sim.SkillKind(id);
+                        if(sim.Hud.skills[id].passive)tag=sim.Skills[id].kind=="先天"?"先天 · 被动":"被动";
+                        else if(options.Any(x=>x.skills.Contains(id)&&sim.IsPassive(x)))tag="含被动";
+                        chip=tag+"  "+(block.Rank+block.Bonus)+" 级";
+                    }
                 }
-                At(section,SimRight(chip,11,gate==null?Soft:Gold),0,2);
+                At(section,SimRight(chip,simTight?10:11,chip.Contains("被动")?HudGold:HudDim),0,2);
                 if(id!=null){
-                    var b=SimRow("查看 "+owner,section,()=>{SimFocus(id);RenderSimReport(true);},false,"查看"+owner+"的全部模拟数值");
+                    var b=SimRow("查看 "+owner,section,()=>{SimFocus(id);HideSelector();RenderSimStage();},false,"查看"+owner+"的全部模拟数值");
                     SimQuiet(b);b.Padding=M(2,1,5,1);b.Margin=M(0,simLow?0:3,3,2);b.MinHeight=20;gemList.Children.Add(b);
                 }else{section.Margin=M(4,5,7,5);gemList.Children.Add(section);}
                 last=owner;
@@ -193,7 +176,8 @@ public partial class Atlas {
     Border GemRow(Augment a,string gate){
         bool special=a.pool=="事件 NPC",curse=a.pool=="邪异·负面";
         var g=GemColumns();var labels=Stack();labels.VerticalAlignment=VerticalAlignment.Center;
-        if((a.pool=="神杖"||a.pool=="魔晶"||a.pool=="增幅")&&gate!=null)labels.Children.Add(T("需"+a.pool,10,Gold));
+        if(a.pool=="神杖"||a.pool=="魔晶"||a.pool=="增幅")
+            labels.Children.Add(T(a.pool,10.5,a.pool=="增幅"?Gold:"#77D3F9",true));
         foreach(var row in a.rows){
             var t=Wrap(row.label,simTight?10.5:simSmall?11:12,gate==null?White:Muted);
             t.LineHeight=simTight?14:simSmall?15.5:17;t.Margin=M(0,0,2,0);labels.Children.Add(t);
@@ -206,6 +190,8 @@ public partial class Atlas {
                 var dash=T("—",10,"#495866");dash.HorizontalAlignment=HorizontalAlignment.Center;At(g,dash,0,i+1);continue;
             }
             var values=Stack();var grade=GemGrade(a.id,tier);
+            double size=simLow?18:simSmall?23:29;
+            var cog=HudImage(CogArt(a,tier),size,size);cog.Margin=M(0,0,0,1);values.Children.Add(cog);
             string color=GemInk(a.id,tier);
             bool on=picked!=null&&((picked.id==a.id&&picked.tier==tier)||(curse&&picked.curse==a.id&&picked.curseTier==tier));
             foreach(var row in a.rows){
@@ -216,58 +202,57 @@ public partial class Atlas {
                 values.Children.Add(vb);
             }
             string title=GemOwner(a)+" "+a.rows[0].label+" "+grade;
-            var b=SimBtn(title,()=>PlaceGem(a,tier),false);
+            var b=SimBtn(title,()=>BeginInstallation(a,tier),false);
             b.Content=values;b.VerticalAlignment=VerticalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             b.MinHeight=simLow?22:27;b.Padding=M(1,2,1,2);b.Margin=M(1,2,1,2);
-            b.Background=C(special?SimAdded:gradeShades[tier]);b.BorderBrush=C(on?color:special?SimAdded:gradeShades[tier]);
+            b.Background=Blend(on?gradeShades[tier]:"#181720",special?"#193432":gradeShades[tier]);
+            b.BorderBrush=C(on?color:"#483D4C");
             b.Opacity=gate!=null?.6:1;
             string info=grade+"  ·  "+GemOwner(a)+"\n"+String.Join("\n",a.rows.Select(r=>r.label+"   "+TierValue(r,tier)));
             if(!String.IsNullOrEmpty(a.note))info+="\n"+a.note;
-            if(gate!=null)info+="\n"+gate+"后生效，点击可开启";
+            if(gate!=null)info+="\n"+gate+"后生效";
             if(curse)info+="\n空孔单独镶嵌，有强化时附加。单孔再次点同档可移除";
             if(a.id==SimEngine.Support||a.id==SimEngine.Acorn)info+="\n只放大同一件装备的适用强化，多个增幅相加";
             if(a.id==SimEngine.Charge)info+="\n额外充能独立相加，不受强化增幅影响";
             var previewText=Wrap(info,12,White);previewText.MaxWidth=365;
-            b.ToolTip=previewText;SimTip(b);
+            var hint=G(null,new[]{57.0,-1});var hintIcon=HudImage(CogArt(a,tier),49,49);hintIcon.VerticalAlignment=VerticalAlignment.Top;
+            At(hint,hintIcon);At(hint,previewText,0,1);b.ToolTip=hint;SimTip(b);
             b.ToolTipOpening+=(sender,ev)=>{previewText.Text=info+"\n\n"+GemPreview(a,tier);};
             At(g,b,0,slot+1);
         }
-        var border=B(g,"#202B34",null,4,M(1,0,2,0));border.Margin=M(0,0,3,3);return border;
+        var border=B(g,"#21202B",null,1,M(1,0,2,0));border.Margin=M(0,0,3,3);return border;
     }
     void PickGem(int n){
         simHole=n;simAuto=false;var z=CurrentSlot.gems[n];
         if(z==null){simMessage="已选择第 "+(n+1)+" 孔";RenderSimCenter();SimNotice(simMessage);return;}
         var a=sim.Gems[z.id];int tab=GemTab(a);
         bool changed=tab!=simGemTab;
-        simGemTab=tab;simSkill="";simIgnore=true;gemFind.Clear();simIgnore=false;
-        SimFocus(GemArt(a)??(tab==3?"extra":SimItemKey(simItem)),false);
+        simGemTab=tab;simSkill=sim.Gate(plan,a.id)==null?(GemArt(a)??""):"";simIgnore=true;gemFind.Clear();simIgnore=false;
+        SimFocus(sim.Gate(plan,a.id)!=null?SimItemKey(simItem):GemArt(a)??(tab==3?"extra":SimItemKey(simItem)),false);
         simMessage=GemCaption(z,CurrentResult.Stones[n],true)+"  ·  可改品级或换其他强化";
         PaintSimulation(true);
-        if(changed)gemScroll.ScrollToTop();
+        if(changed||simSkill!="")gemScroll.ScrollToTop();
     }
     sealed class SimPlacement {
         public SimPlan Next;
         public string Error,Message,Destination;
         public int Item,Scope,Count;
     }
-    SimPlacement ProposeGem(Augment a,int tier){
+    SimPlacement ProposeGem(Augment a,int tier){return ProposeGemAt(a,tier,simItem,simHole);}
+    SimPlacement ProposeGemAt(Augment a,int tier,int pos,int hole){
         if(!SimEngine.Available(a,tier))return new SimPlacement{Error="这一档没有可用值"};
         string gate=sim.Gate(plan,a.id);
         bool curse=a.pool=="邪异·负面";
         int scope=simScope,first=-1,count=0,removed=0;
         var pending=plan.Clone();
-        if(gate!=null){
-            if(a.pool=="神杖")pending.scepter=true;
-            else if(a.pool=="魔晶")pending.shard=true;
-            else return new SimPlacement{Error=gate};
-        }
+        if(gate!=null)return new SimPlacement{Error=gate};
         for(int i=0;i<6;i++){
             var s=pending.bag[i];
-            if((scope!=2&&i!=simItem)||s.item==null)continue;
+            if((scope!=2&&i!=pos)||s.item==null)continue;
             // A socket can hold a gem even if this particular item lacks the corresponding
             // active or stat. Keep it in place so changing equipment can activate it.
             for(int j=0;j<s.gems.Length;j++){
-                if(scope==0&&j!=simHole)continue;
+                if(scope==0&&j!=hole)continue;
                 var g=s.gems[j];
                 if(curse){
                     if(g==null||sim.Gems[g.id].pool=="邪异·负面"){
@@ -283,19 +268,20 @@ public partial class Atlas {
             }
         }
         if(count==0){
-            string issue=CurrentSlot.item==null?"请先从左侧选择装备":sim.Blocked(pending,pending.bag[simItem],a.id);
+            string issue=plan.bag[pos].item==null?"请先选择装备":sim.Blocked(pending,pending.bag[pos],a.id);
             return new SimPlacement{Error=issue??"没有适用的强化孔"};
         }
-        int used=scope==2&&pending.bag[simItem].item==null?first:simItem;
+        int used=scope==2&&pending.bag[pos].item==null?first:pos;
         string destination=GemArt(a)??(a.pool=="事件 NPC"||curse?"extra":SimItemKey(used));
-        string msg=(gate!=null?"已开启"+a.pool+"  ·  ":"")+(removed>0?"已移除邪异效果":GemGrade(a.id,tier)+"  "+a.rows[0].label+"  ·  已应用 "+count+" 孔");
+        string msg=(removed>0?"已移除邪异效果":GemGrade(a.id,tier)+"  "+a.rows[0].label+"  ·  已应用 "+count+" 孔");
         return new SimPlacement{Next=pending,Item=used,Scope=scope,Message=msg,Count=count,Destination=destination};
     }
     static IEnumerable<SimBlock> PreviewBlocks(SimResult result){
         return result.Skills.Concat(result.Relics).Concat(result.Slots.Where(q=>q.Item!=null).Select(q=>q.Item)).Concat(result.Summary);
     }
-    string GemPreview(Augment a,int tier){
-        SimPlacement draft=ProposeGem(a,tier);
+    string GemPreview(Augment a,int tier){return GemPreviewAt(a,tier,simItem,simHole);}
+    string GemPreviewAt(Augment a,int tier,int pos,int hole){
+        SimPlacement draft=ProposeGemAt(a,tier,pos,hole);
         if(draft.Error!=null)return draft.Error;
         var after=sim.Calculate(draft.Next);
         var left=PreviewBlocks(simulation).ToDictionary(b=>BlockKey(b));
@@ -316,8 +302,8 @@ public partial class Atlas {
                 lines.Add(title+" · "+(y??x).Name+"   "+l+" → "+r);
             }
         }
-        string scope=draft.Scope==0?"第 "+(draft.Item+1)+" 格 · 第 "+(simHole+1)+" 孔":scopeNames[draft.Scope]+" · "+draft.Count+" 孔";
-        string head="装入预览   /   "+scope;
+        string scope=draft.Scope==0?"第 "+(draft.Item+1)+" 格 · 第 "+(hole+1)+" 孔":scopeNames[draft.Scope]+" · "+draft.Count+" 孔";
+        string head="预览   /   "+scope+(overviewBody==null?"\n在所有强化中选择实际孔位":"");
         int paused=after.Slots.Where(x=>x!=null).Sum(x=>x.Stones.Count(stone=>stone!=null&&stone.Id==a.id&&stone.Locked!=null));
         if(paused>0)head+="\n此强化有 "+paused+" 孔缺少对应效果，保留在孔内";
         if(lines.Count==0)return head+"\n"+(a.id==SimEngine.Acorn||a.id==SimEngine.Support?"没有可放大的同件强化，当前数值不变":"当前面板数值不变");
@@ -337,8 +323,7 @@ public partial class Atlas {
             }
         },choice.Message);
     }
-    void ClearGem(bool all){
-        bool removeCurse=all&&simGemTab==3&&CurrentSlot.gems.Any(z=>z!=null&&(z.curse!=null||sim.Gems[z.id].pool=="邪异·负面"));
+    void ClearGem(bool all,bool removeCurse=false){
         if(CurrentSlot.item==null||CurrentSlot.gems.All(x=>x==null)||!all&&CurrentSlot.gems[simHole]==null){SimNotice("所选位置没有强化");return;}
         SimEdit(()=>{
             for(int j=0;j<CurrentSlot.gems.Length;j++){

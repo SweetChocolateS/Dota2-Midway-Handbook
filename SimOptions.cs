@@ -8,8 +8,13 @@ using System.Windows.Input;
 
 namespace MidwayAtlas {
 public partial class Atlas {
+    void CloseSimLayer(){
+        if(overviewBody!=null)HideSelector();else HideSimPopup();
+    }
     void HideSimPopup(){
-        if(simPopup!=null){simPopup.Children.Clear();simPopup.Visibility=Visibility.Collapsed;}
+        if(simPopup!=null){simPopup.Children.Clear();simPopup.Visibility=Visibility.Collapsed;simPopup.Background=C("#CE10181F");}
+        if(overviewBody!=null){overviewBody=null;overviewScroll=overviewTotalsScroll=null;simScope=0;}
+        ResetInstall();
     }
     StackPanel SimDialog(string label,double width,UIElement top=null,UIElement bottom=null){
         simPopup.Children.Clear();simPopup.Visibility=Visibility.Visible;
@@ -22,7 +27,7 @@ public partial class Atlas {
         StackPanel list;
         var scroll=SimScroll(out list,label);scroll.Margin=M(0,6,0,5);At(card,scroll,2);
         if(bottom!=null)At(card,bottom,3);
-        var frame=B(card,"#1C262F","#516475",9,M(16,6,16,9));
+        var frame=B(card,"#201F2B","#86704F",3,M(16,6,16,9));
         frame.MaxWidth=width;frame.MaxHeight=635;frame.Margin=M(14,simLow?5:19,14,simLow?5:19);
         At(simPopup,frame);exit.Focus();
         return list;
@@ -53,11 +58,14 @@ public partial class Atlas {
     void SimHelp(){
         var view=SimDialog("强化模拟  ·  使用说明",650);
         string[][] sections={
-            new[]{"选择英雄与物品","点击左上角的头像换英雄。选择成装、古董或散件，连续选装会依次填入空格。点击物品栏的指定格可替换它，右击可卸下。孔数按配方中的基础散件数量计算，卷轴不占孔。"},
-            new[]{"选择强化","悬停五档表中的数值预览增减。点击装入当前孔，自动选中下一空孔。点已装的孔再点其他数值可替换，右击或按 Delete 可取下。横线表示该档不可选。选择需要神杖或魔晶的强化会同时开启对应效果。"},
-            new[]{"模拟极限配装","「复制六格」把当前装备和强化复制到全部六格。「本件」或「全身」会覆盖相应的所有孔，只对下一次镶嵌生效。缺少对应主动或属性的强化仍占孔，换到合适装备后生效。增幅只放大同件适用强化，多个增幅相加，额外充能独立计算。"},
+            new[]{"选择英雄与物品","点击左上角的头像换英雄。点击物品栏空格选择成装、古董或散件，连续选装会依次填入空格。单击已有装备查看详情，双击换装，右击或点「卸下（右键）」卸下。孔数按配方中的基础散件数量计算，卷轴不占孔。"},
+            new[]{"选择强化","点「选择强化」，可按技能、被动、先天、神杖或魔晶筛选。选好品级会进入「所有强化」。悬停已装孔查看实际强化，悬停空孔预览当前所选。点击目标孔或把高亮卡片拖入孔内即可镶嵌。单孔模式可连续点孔。点右下角「当前所选」可重选强化。右击页面或点「取消选择」可结束选择，保留已经镶嵌的强化。"},
+            new[]{"所有强化","每列是一件装备，右侧统计生效的强化与邪异。右下角可逐步撤销、重做。「清空所有强化」取下六格内全部强化和邪异，一次撤销就能恢复。结束选择后拖动强化可换孔，右击取下。点装备图标回到该装备的详情，可清空或净化本件。底部工具从左到右为升级、复制、提取和净化。点复制或提取后，先点来源孔，再点目标孔。关闭神杖、魔晶或移除纪念品后，相关强化留在孔内，恢复条件后重新生效。"},
+            new[]{"返回与关闭","点右上角「返回上一页」回到上一个界面。比如从空孔进入选择强化，返回时仍能看到刚才的孔。点它右边的 × 直接回到强化模拟主页面，已完成的修改会保留。"},
+            new[]{"查看详情","悬停技能、物品和纪念品查看属性，点击可固定到右侧。右击技能或纪念品直接打开对应的强化。点击生命条或魔法条查看英雄属性。技能左下角圆标为最大充能数，右上角乘号为已装强化数量。点「更多详情」或按 Alt 展开数值，点「数值对比」查看计算依据。"},
+            new[]{"模拟极限配装","在选装列表中可以连续选择同一件装备。「本件」或「全身」会覆盖相应的所有孔，只对下一次镶嵌生效。缺少对应主动或属性的强化仍占孔，换到合适装备后生效。增幅只放大同件适用强化，多个增幅相加，额外充能独立计算。"},
             new[]{"模拟条件","点上方「模拟条件」设置本次命中、层数、击杀数量和特殊开关。相关装备和纪念品会自动加入所需的面板或目标数值。同一次模拟的普攻伤害等输入由各项共用。"},
-            new[]{"纪念品与特殊效果","选中纪念品后自动显示它的强化。取消后原孔保留，重新选中会恢复。特殊页的邪异效果可放进空孔，也可以附在已有强化上，单孔再点同档可移除。事件强化使用固定值。"},
+            new[]{"纪念品与特殊效果","点右下角「选择纪念品」，再点「选择强化」可挑选对应强化。取消后原孔保留，重新选中会恢复。特殊页的邪异效果可放进空孔，也可以附在已有强化上，单孔再点同档可移除。事件强化使用固定值。"},
             new[]{"数值与等级","英雄等级和技能等级分开设置，技能默认按满级显示。基础列取当前所学等级，模拟值计入技能等级强化、装备和纪念品。悬停数值查看来源。「仅变化」可找出受影响的数值。按提示切换装备形态、祈求者元素与手杖开关。"},
             new[]{"模拟范围","这里计算手册版本的面板参数。技能伤害为减免前数值。依赖敌人、命中次数、随机触发、位置或战斗过程的效果以各自的比例、条件和单次数值显示。需额外计入的英雄属性可在等级设置中补入。"},
             new[]{"存档与操作","每位英雄单独保存在本机，不改变收集记录。Ctrl+M 进入或退出，数字 1 至 6 切换物品格，Ctrl+F 搜索强化，Ctrl+Z 撤销，Ctrl+Y 重做。Esc 关闭弹层或返回手册。"}
@@ -69,7 +77,7 @@ public partial class Atlas {
     }
     void PickGemFilter(){
         if(simGemTab==1){SimHelp();return;}
-        if(simGemTab==2&&plan.relics.Count==0){ChangeSimPool(2);SimNotice("请先在左侧选择纪念品");return;}
+        if(simGemTab==2&&plan.relics.Count==0){OpenPool(true);SimNotice("请先选择纪念品");return;}
         var pane=SimDialog("筛选强化",520);
         Action<string> pick=id=>{simSkill=id;HideSimPopup();simIgnore=true;gemFind.Clear();simIgnore=false;RenderSimGems();gemScroll.ScrollToTop();};
         var all=SimBtn("显示全部",()=>pick(""),simSkill=="");all.Margin=M(0,0,6,8);pane.Children.Add(all);
@@ -80,13 +88,21 @@ public partial class Atlas {
             }
             return;
         }
-        var keys=simGemTab==0?db.augmentPools[plan.hero].skills.Select(s=>s.id):plan.relics.AsEnumerable();
+        if(simGemTab==0){
+            foreach(string filter in new[]{"被动","先天","神杖","魔晶"}){
+                int total=SimChoices().Count(a=>filter=="被动"?sim.IsPassive(a):filter=="先天"?a.skills.Any(k=>sim.Skills[k].kind=="先天"):a.pool==filter);
+                if(total==0)continue;
+                var type=SimBtn(filter+"强化  ·  "+total,()=>pick(filter),simSkill==filter);
+                type.Margin=M(0,0,6,6);cols.Children.Add(type);
+            }
+        }
+        var keys=simGemTab==0?simulation.Skills.Select(s=>s.Id):plan.relics.AsEnumerable();
         foreach(var id in keys){
             int count=SimChoices().Count(g=>g.skills.Contains(id));if(count==0)continue;
             string name=simGemTab==0?sim.Skills[id].name:sim.Relics[id].name;
             var row=G(null,new[]{34.0,-1,25});var pic=Pic(id,27,25);pic.HorizontalAlignment=HorizontalAlignment.Left;At(row,pic);At(row,T(name,12),0,1);
             At(row,SimRight(count.ToString(),11,SimMint),0,2);
-            var b=SimRow(name,row,()=>pick(id),simSkill==id);b.Margin=M(0,0,6,6);cols.Children.Add(b);
+            var b=SimRow(name,row,()=>pick(id),simSkill==id,simGemTab==0?sim.SkillKind(id):name);b.Margin=M(0,0,6,6);cols.Children.Add(b);
         }
     }
     Grid SimCounter(string title,int current,int maximum,int minimum,Action<int> change,string art=null,string note=null){
@@ -201,7 +217,7 @@ public partial class Atlas {
             }
             var line=B(null,Line);line.Height=1;line.Margin=M(5,6,10,6);panel.Children.Add(line);
             foreach(var skill in db.augmentPools[draft.hero].skills){
-                string id=skill.id;if(sim.RankKey(id)!=id)continue;
+                string id=skill.id;if(!sim.SkillReady(draft,id)||sim.RankKey(id)!=id)continue;
                 int cap=sim.Cap(draft,id);if(cap<=1)continue;
                 int now=sim.Rank(draft,id);
                 var peers=db.augmentPools[draft.hero].skills.Where(x=>sim.RankKey(x.id)==id&&x.id!=id).Select(x=>x.name).ToArray();

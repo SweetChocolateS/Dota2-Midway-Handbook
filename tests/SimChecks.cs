@@ -376,11 +376,82 @@ class SimChecks {
             if(Directory.Exists(dir)) {foreach(var file in Directory.GetFiles(dir))File.Delete(file);Directory.Delete(dir);}
         }
     }
+    static void CheckHudData(){
+        Check(e.Hud.heroes.Count==31&&e.Hud.skills.Count==183,"HUD roster");
+        Check(e.Hud.tips.Count==e.Data.powers.Count+e.Data.gear.Count,"all tooltip records");
+        var affixes=e.Book.augmentPools.Where(x=>x.Key!="_special").SelectMany(x=>x.Value.augments).ToArray();
+        Check(e.Hud.skills.Values.Count(m=>m.passive)==37,"all passive skills");
+        Check(affixes.Count(a=>a.skills.Any(id=>e.Hud.skills[id].passive))==63,"pure passive coverage");
+        Check(affixes.Count(e.IsPassive)==83,"pure plus mixed passive effects");
+        Check(affixes.Count(a=>a.pool=="神杖")==21&&affixes.Count(a=>a.pool=="魔晶")==20,"41 gated affixes");
+        Check(e.IsPassive(e.Gems[A+"crystal_maiden_brilliance_aura_mana_regen"])&&!e.IsPassive(e.Gems[A+"crystal_maiden_brilliance_aura_AbilityCooldown_AbilityManaCost"]),"active and passive split");
+        foreach(var h in e.Heroes.Values){
+            Check(e.Hud.assets.ContainsKey("portrait_"+h.id),"portrait for "+h.id);
+            var pool=e.Book.augmentPools[h.id];
+            foreach(var s in pool.skills)Check(!String.IsNullOrEmpty(e.Hud.tips[s.id].body),"skill text "+s.id);
+            foreach(var mode in new[]{0,1,2,3}){
+                var p=Plan(h.id,1);p.scepter=(mode&1)!=0;p.shard=(mode&2)!=0;
+                var r=e.Calculate(p);
+                var offered=e.EligibleSkills(p).ToList();
+                var expected=pool.augments.Where(a=>(a.pool!="神杖"||p.scepter)&&(a.pool!="魔晶"||p.shard)).ToList();
+                Check(offered.SequenceEqual(expected),"gated pool "+h.id+" "+mode);
+                Check(r.Skills.Select(b=>b.Id).SequenceEqual(pool.skills.Where(s=>(s.kind!="神杖技能"||p.scepter)&&(s.kind!="魔晶技能"||p.shard)).Select(s=>s.id)),"gated HUD "+h.id+" "+mode);
+                Check(offered.All(x=>x.skills.All(id=>r.Powers.ContainsKey(id))),"no hidden powers in eligible pool");
+                if(e.Gear[h.id].Contains(SimEngine.Scepter)){
+                    var viaItem=p.Clone();viaItem.scepter=false;e.Equip(viaItem,0,SimEngine.Scepter);
+                    var forced=p.Clone();forced.scepter=true;
+                    Check(e.EligibleSkills(viaItem).SequenceEqual(e.EligibleSkills(forced)),"real staff grants upgrades");
+                }
+            }
+            foreach(var a in pool.augments.Where(x=>x.pool=="神杖"||x.pool=="魔晶")){
+                var p=Plan(h.id,1);Set(p,0,a.id);var paused=e.Calculate(p);
+                Check(paused.Used==1&&paused.Locked==1,"locked gem on "+a.id);
+                if(a.pool=="神杖")p.scepter=true;else p.shard=true;
+                var on=e.Calculate(p);Check(on.Locked==0&&on.Used==1,"unlocked "+a.id);
+                p.scepter=p.shard=false;Check(e.Calculate(p).Locked==1&&p.bag[0].gems[0].tier==4,"preserve "+a.id);
+            }
+        }
+        foreach(string id in e.Relics.Keys.Concat(e.Data.gear.Keys))Check(!String.IsNullOrEmpty(e.Hud.tips[id].body),"item text "+id);
+        var cm=new SimPlan{hero="crystal_maiden",level=1};
+        var attrs=e.Calculate(cm).Summary[0];var data=e.Hud.heroes[cm.hero];
+        Close(attrs.Value("hud_health"),data.StatusHealth+20*e.Data.attrs[cm.hero][0],"base health");
+        Close(attrs.Value("hud_mana"),data.StatusMana+12*e.Data.attrs[cm.hero][2],"base mana");
+        cm.scepter=true;Close(e.Calculate(cm).Summary[0].Value("hud_health"),attrs.Value("hud_health"),"consumed scepter no item stats");
+        cm.scepter=false;e.Equip(cm,0,SimEngine.Scepter);
+        Close(e.Calculate(cm).Summary[0].Value("hud_health"),attrs.Value("hud_health")+375,"carried scepter stats");
+        Close(e.Calculate(cm).Summary[0].Value("hud_mana"),attrs.Value("hud_mana")+295,"carried scepter mana");
+        cm.conditions["extra_hp"]=101;cm.conditions["extra_mana"]=32;cm.conditions["bonus_cast"]=40;
+        var ext=e.Calculate(cm);
+        Close(ext.Summary[0].Value("hud_health"),attrs.Value("hud_health")+476,"other health");
+        Close(ext.Summary[0].Value("hud_mana"),attrs.Value("hud_mana")+327,"other mana");
+        Close(ext.Powers[Nova].Value("final_abilitycastrange"),740,"extra range");
+        var ex=Plan("arc_warden",6);
+        for(int i=0;i<6;i++)for(int j=0;j<ex.bag[i].gems.Length;j++)ex.bag[i].gems[j]=new SimStone{id=A+"event_npc_tiny_shrink",tier=0};
+        Check(e.Calculate(ex).Summary[0].Value("hud_health")==1,"health cannot become negative");
+        var tech=new SimPlan{hero="techies",level=16};
+        tech.relics.Add(R+"bombastic_ordnance");
+        tech.conditions["bonus_cast"]=40;tech.ranks["techies_land_mines"]=3;
+        e.Equip(tech,0,"item_veil_of_discord");e.Equip(tech,1,"item_sange");
+        e.Equip(tech,2,"item_staff_of_wizardry");e.Equip(tech,3,"item_solar_crest");
+        Set(tech,0,A+"techies_land_mines_radius",A+"techies_land_mines_radius",A+"techies_land_mines_damage");
+        tech.bag[0].gems[0].tier=tech.bag[0].gems[1].tier=1;tech.bag[0].gems[2].tier=0;
+        Set(tech,1,A+"techies_land_mines_damage",A+"relic_bombastic_ordnance_aoe");
+        tech.bag[1].gems[0].tier=0;tech.bag[1].gems[1].tier=2;
+        var sample=e.Calculate(tech);var mines=sample.Powers["techies_land_mines"];
+        Close(mines.Value("radius"),650,"two +75 sockets");
+        Close(mines.Value("damage"),950,"two +125 sockets");
+        Close(mines.Value("final_abilitycastrange"),490,"range with +40");
+        Close(mines.Value("abilitymanacost"),225,"third rank mana");
+        Close(mines.Value("abilitychargerestoretime"),12,"third rank charge");
+        Check(sample.Slots[0].Active==3&&sample.Slots[1].Active==2,"all source cards active");
+        Console.WriteLine("HUD data: 124 hero/upgrade combinations, 41 pause/resume paths, 83 passive-related affixes, Techies fixture OK");
+    }
+
     [STAThread] public static int Main(){
         try{
             using(var str=typeof(SimData).Assembly.GetManifestResourceStream("catalog.json"))
             using(var read=new StreamReader(str))e=new SimEngine(SimSave.Json().Deserialize<Catalog>(read.ReadToEnd()));
-            Examples();Stacking();Synergies();Equipment();BoostMatrix();Coverage();Stress();Persistence();SimWindow.Run();Console.WriteLine("SimChecks PASSED: "+checks);return 0;
+            CheckHudData();Examples();Stacking();Synergies();Equipment();BoostMatrix();Coverage();Stress();Persistence();SimWindow.Run();Console.WriteLine("SimChecks PASSED: "+checks);return 0;
         }catch(Exception ex){Console.WriteLine(ex.ToString());return 1;}
     }
 }

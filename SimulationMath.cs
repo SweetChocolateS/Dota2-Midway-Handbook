@@ -57,14 +57,14 @@ public sealed partial class SimEngine {
             }
         }
         foreach(var s in Book.augmentPools[p.hero].skills) {
-            var def=Data.powers[s.id];
-            if(def.gate=="神杖"&&!p.HasScepter()||def.gate=="魔晶"&&!p.shard)continue;
-            var block=new SimBlock{Id=s.id,Icon=s.id,Title=s.name,Note=s.kind,Group=1};
+            if(!SkillReady(p,s.id))continue;
+            var block=new SimBlock{Id=s.id,Icon=s.id,Title=s.name,Note=SkillKind(s.id),Group=1};
             r.Skills.Add(block);r.Powers.Add(s.id,block);
             ComputePower(c,s.id,block);
         }
         ApplyRelics(c);
         Totals(c);
+        AddVitals(c);
         return r;
     }
     void ReadSlot(Work c,int index){

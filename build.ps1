@@ -37,11 +37,12 @@ if (-not (Test-Path -LiteralPath $csc)) { throw 'The Windows .NET Framework 4.x 
 
 $sources = @(
     'Simulation.cs','SimulationMath.cs','SimulationLinks.cs','SimConditions.cs','SimScenarios.cs','SimSynergies.cs',
+    'SimHudData.cs','SimVitals.cs','SimArt.cs','SimHud.cs','SimOverview.cs','SimStage.cs','SimTooltip.cs','SimPicker.cs',
     'SimPage.cs','SimInventory.cs','SimGems.cs','SimReport.cs','SimOptions.cs',
     'Atlas.cs','PartyMatcher.cs','PartyReader.cs','PartyPanel.cs','ShuffleCapture.cs','ShuffleDuplication.cs','ShuffleEngine.cs','ShuffleLive.cs','ShufflePage.cs',
     'ShotScanner.cs','ScanPage.cs','Augments.cs','Collection.cs','CollectionStore.cs','Details.cs','Souvenirs.cs'
 )
-foreach ($file in ($sources + @('Catalog.json','Simulation.json','PartyLooks.txt','Theme.xaml','app.ico','app.manifest'))) {
+foreach ($file in ($sources + @('Catalog.json','Simulation.json','SimHud.json','hud.zip','PartyLooks.txt','Theme.xaml','app.ico','app.manifest'))) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing project input: $file" }
 }
 
@@ -59,14 +60,14 @@ foreach ($line in '/nologo','/target:winexe','/platform:anycpu','/optimize+','/d
 $lines.Add('/out:"' + $OutFile + '"')
 $lines.Add('/win32icon:"' + (Join-Path $root 'app.ico') + '"')
 $lines.Add('/win32manifest:"' + (Join-Path $root 'app.manifest') + '"')
-foreach ($lib in 'System.dll','System.Core.dll','System.Drawing.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll',
+foreach ($lib in 'System.dll','System.Core.dll','System.IO.Compression.dll','System.Drawing.dll','System.Xml.dll','System.Xaml.dll','System.Web.Extensions.dll',
                      'WPF\WindowsBase.dll','WPF\PresentationFramework.dll','WPF\PresentationCore.dll',
                      'WPF\UIAutomationTypes.dll','WPF\UIAutomationProvider.dll','WPF\UIAutomationClient.dll') {
     $file = Join-Path $framework $lib
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing .NET Framework assembly: $file" }
     $lines.Add('/reference:"' + $file + '"')
 }
-foreach ($file in 'Catalog.json','Simulation.json','PartyLooks.txt','Theme.xaml','app.ico') {
+foreach ($file in 'Catalog.json','Simulation.json','SimHud.json','hud.zip','PartyLooks.txt','Theme.xaml','app.ico') {
     $lines.Add('/resource:"' + (Join-Path $root $file) + '",' + $file.ToLowerInvariant())
 }
 foreach ($png in $icons) {

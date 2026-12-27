@@ -7,6 +7,19 @@
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#BDA46A"/><Setter TargetName="bd" Property="Background" Value="#333A40"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="bd" Property="Background" Value="#514638"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#EDC783"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <ControlTemplate x:Key="SimControl" TargetType="Button">
+    <Grid Background="Transparent" SnapsToDevicePixels="True">
+      <Border x:Name="back" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="2" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
+      </Border>
+      <Border x:Name="edge" IsHitTestVisible="False" BorderThickness="1" CornerRadius="2" />
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="edge" Property="BorderBrush" Value="#D8BE85"/><Setter TargetName="edge" Property="Background" Value="#1FFFEAB8"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="edge" Property="Background" Value="#49FFC360"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="edge" Property="BorderBrush" Value="#FAD68B"/></Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
   <ControlTemplate x:Key="PlainNavigation" TargetType="Button">
     <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
