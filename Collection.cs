@@ -138,6 +138,7 @@ public partial class Atlas {
         foreach(var pair in tiles)DrawCollectedIcon((Border)((Grid)pair.Value.Content).Children[0],pair.Key.id);
     }
     void ToggleCollection(){
+        CancelParty();
         if(scanning){CloseScan();return;}
         if(collecting){
             collecting=false;album.Visibility=Visibility.Collapsed;body.Visibility=Visibility.Visible;

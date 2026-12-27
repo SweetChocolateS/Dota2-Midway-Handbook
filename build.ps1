@@ -36,10 +36,12 @@ $csc = Join-Path $framework 'csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) { throw 'The Windows .NET Framework 4.x C# compiler is required.' }
 
 $sources = @(
-    'Atlas.cs','ShuffleCapture.cs','ShuffleDuplication.cs','ShuffleEngine.cs','ShuffleLive.cs','ShufflePage.cs',
+    'Simulation.cs','SimulationMath.cs','SimulationLinks.cs','SimConditions.cs','SimScenarios.cs','SimSynergies.cs',
+    'SimPage.cs','SimInventory.cs','SimGems.cs','SimReport.cs','SimOptions.cs',
+    'Atlas.cs','PartyMatcher.cs','PartyReader.cs','PartyPanel.cs','ShuffleCapture.cs','ShuffleDuplication.cs','ShuffleEngine.cs','ShuffleLive.cs','ShufflePage.cs',
     'ShotScanner.cs','ScanPage.cs','Augments.cs','Collection.cs','CollectionStore.cs','Details.cs','Souvenirs.cs'
 )
-foreach ($file in ($sources + @('Catalog.json','Theme.xaml','app.ico','app.manifest'))) {
+foreach ($file in ($sources + @('Catalog.json','Simulation.json','PartyLooks.txt','Theme.xaml','app.ico','app.manifest'))) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing project input: $file" }
 }
 
@@ -64,7 +66,7 @@ foreach ($lib in 'System.dll','System.Core.dll','System.Drawing.dll','System.Xml
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing .NET Framework assembly: $file" }
     $lines.Add('/reference:"' + $file + '"')
 }
-foreach ($file in 'Catalog.json','Theme.xaml','app.ico') {
+foreach ($file in 'Catalog.json','Simulation.json','PartyLooks.txt','Theme.xaml','app.ico') {
     $lines.Add('/resource:"' + (Join-Path $root $file) + '",' + $file.ToLowerInvariant())
 }
 foreach ($png in $icons) {

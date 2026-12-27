@@ -86,6 +86,16 @@ namespace MidwayAtlas {
 
         internal bool TryGrab(out Rectangle client, out string reason,bool boardOnly=false,
                               Rectangle region=default(Rectangle)) {
+            return GrabCore(out client,out reason,boardOnly,region,false);
+        }
+
+        // A separate short-lived capture instance for party detection. Keep
+        // full client coordinates for DPI/layout, copy only the upper strip.
+        internal bool TryParty(out Rectangle client, out string reason) {
+            return GrabCore(out client,out reason,false,Rectangle.Empty,true);
+        }
+        internal static int PartyRows(int h) { return (h*3+9)/10; }
+        bool GrabCore(out Rectangle client,out string reason,bool boardOnly,Rectangle region,bool party) {
             lock (gate) {
                 client = Rectangle.Empty;
                 HasIssue = false;
@@ -105,11 +115,12 @@ namespace MidwayAtlas {
                     if (area.Width < 420 || area.Height < 250)
                         return Fail("游戏画面太小，请切回游戏主窗口", out reason);
 
-                    double scale = Math.Min(1.0, Math.Min(1280.0 / area.Width, 800.0 / area.Height));
+                    double scale = party ? Math.Min(1.0, Math.Min(4096.0 / area.Width, 1080.0 / area.Height))
+                                         : Math.Min(1.0, Math.Min(1280.0 / area.Width, 800.0 / area.Height));
                     int width = Math.Max(1, (int)Math.Round(area.Width * scale));
                     int height = Math.Max(1, (int)Math.Round(area.Height * scale));
-                    int rows = boardOnly ? BoardRows(area.Height,height) : height;
-                    int sourceRows = (int)((long)rows*area.Height/height);
+                    int rows = party ? PartyRows(height) : boardOnly ? BoardRows(area.Height,height) : height;
+                    int sourceRows = (int)(((long)rows*area.Height+(party?height/2:0))/height);
                     bool crop=boardOnly && !useFallback && region.Width>0 && region.Height>0 &&
                         region.Left>=0 && region.Top>=0 && region.Left<=width-region.Width &&
                         region.Top<=rows-region.Height && (long)area.Width*area.Height<=4096L*2160;
@@ -166,7 +177,7 @@ namespace MidwayAtlas {
                         while(true) {
                             Rectangle src=board!=null?board.Source:new Rectangle(0,0,area.Width,sourceRows);
                             int dw=board!=null?src.Width:width,dh=board!=null?src.Height:rows;
-                            bool prepared=Prepare(screen,width,height,dw,board!=null?dh:height);
+                            bool prepared=Prepare(screen,width,height,dw,board!=null || party?dh:height);
                             if(prepared) {
                                 if(!StillInFront(window))return Fail("游戏已切出",out reason,false);
                                 // Plain SRCCOPY excludes layered overlay windows.

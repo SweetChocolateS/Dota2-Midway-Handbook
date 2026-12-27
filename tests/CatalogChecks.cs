@@ -32,7 +32,7 @@ partial class ContinuityChecks {
     }
     static void CheckCurrentBuild(Window window) {
         object db=Get(window,"db");
-        Check((int)Get(db,"build")==7052 && app.GetName().Version.ToString(3)=="1.1.9",
+        Check((int)Get(db,"build")==7052 && app.GetName().Version.ToString(3)=="1.1.10",
             "executable and embedded catalog versions");
         const string axe="item_dc_vindicators_axe";
         var terms=new[]{"正义之斧","复仇者之斧","Vindicator's Axe"};

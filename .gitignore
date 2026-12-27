@@ -13,3 +13,6 @@ Verify.cs
 !/tests/ContinuityChecks.cs
 !/tests/ScanPreviewChecks.cs
 !/tests/CatalogChecks.cs
+!/tests/PartyChecks.cs
+!/tests/SimChecks.cs
+!/tests/SimWindow.cs

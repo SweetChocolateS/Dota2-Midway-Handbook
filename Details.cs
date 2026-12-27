@@ -164,12 +164,19 @@ public partial class Atlas {
         aboutPane.Visibility=Visibility.Collapsed;At(root,aboutPane,1);
         var p=Stack();p.Margin=M(23,18,18,22);p.Children.Add(T("迷乱奇境手册  /  资料说明",22,White,true));
         var a=T("离线版 "+AppVersion+"    /    客户端 Build "+db.build+"    /    "+db.verified,12,Gold,true);a.Margin=M(0,4,0,8);p.Children.Add(a);
+        p.Children.Add(Section("本局英雄"));
+        p.Children.Add(Wrap("进入对局后，在英雄目录右侧点「本局英雄」。手册会切到 Dota 2，读取左上方的四个英雄头像。点头像切换英雄，点卡片下方的古董、成装或纪念品可直接查看相应候选。头像等宽时按原顺序显示，有放大头像时会标出「自己」。",13));
+        p.Children.Add(Wrap("在游戏中也可按 Ctrl + Alt + F7，识别后切回手册查看。若未能自动切换窗口，请手动切回游戏，或从按钮旁的下拉菜单导入、粘贴完整游戏截图。用「调整阵容」补选和纠正，点「全部英雄」返回目录。结果只保留到手册关闭。识别在本机完成，不写入收集进度。",13));
         p.Children.Add(Section("收集进度与截图识别"));
         p.Children.Add(Wrap("截取完整浮窗或全部彩色和灰色图标。古董支持 12 至 15 列，英雄末行 1 位，纪念品末行 4 个。按 Ctrl+V 粘贴或选择图片。核对金边项目后补勾或同步，Ctrl+Z 可撤销。新截图识别失败时会保留上一张预览和手动勾选。英雄通关进度与物品收集独立记录。",13));
         p.Children.Add(Section("神秘洗牌  ·  实验功能"));
         p.Children.Add(Wrap(ShuffleFullscreenNotice,13,Gold));
         p.Children.Add(Wrap("在亮奖前点击「开始识别」，或在洗牌页按 Ctrl + Alt + F8。切换手册页面会保留进度。切出游戏时隐藏标记，切回后自动继续，已落定的标记会恢复并保留到洗牌结束。再次按快捷键或点击「停止识别」可提前结束。仅分析前台 Dota 2 画面。青蓝圈代表属性书，红圈代表额外生命，黄圈代表 500 金币。虚线圈和问号表示推测，漏看的换位可能导致误标或留空。实时辅助存在账号风险。",13));
         p.Children.Add(Chip("功能思路参考 · DotaHelper ↗",()=>OpenLink("https://github.com/beanbo/DotaHelper")));
+        p.Children.Add(Section("强化模拟"));
+        p.Children.Add(Wrap("按 Ctrl+M 或点顶栏「强化模拟」。在左上角选择英雄，点装备加入物品栏，选择当前孔，再点普通到远古的数值。悬停品级数值能预览变化。选纪念品后，中间会自动显示它的强化。",13));
+        p.Children.Add(Wrap("「本件」和「全身」可以一次填满多个孔。「复制六格」会复制所选装备和强化。多个增幅只在同件装备上相加。点右上方「说明」可查看操作方法，点「模拟条件」设置命中、层数、目标和面板数值。",13));
+        p.Children.Add(Wrap("模拟使用手册的基础数值与配方。技能伤害按减免前数值展示，条件效果按选项计算。每位英雄单独保存到 %LOCALAPPDATA%\\MidwayAtlas\\simulations，与收集进度分开。",13));
         p.Children.Add(Section("强化百科"));
         var skillPools=db.heroes.Select(h=>db.augmentPools[h.id]).ToArray();
         int skillCount=skillPools.Sum(pool=>pool.skills.Length);
@@ -215,7 +222,7 @@ public partial class Atlas {
             var t=Wrap(s,13);t.Margin=M(0,0,0,6);p.Children.Add(t);
         }
         p.Children.Add(Section("查询与计价"));
-        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格均为基础值。配方合计按这一层的材料标价和卷轴费计算。","手册离线运行。洗牌识别仅核对前台游戏窗口和进程名，不读取游戏内存。Dota 2 名称与图像归 Valve 所有。"}){
+        foreach(var s in new[]{"选择古董或成装，点开配方里的任意材料即可查看合成去向。悬停查看路径，按退格键返回。","候选按英雄的普通商店池与古董池列出，限时特卖另计。属性和价格均为基础值。配方合计按这一层的材料标价和卷轴费计算。","手册离线运行。本局英雄与洗牌识别会检查游戏窗口和进程名，按需分析画面，不读取游戏内存。Dota 2 名称与图像归 Valve 所有。"}){
             var t=Wrap(s,13);t.Margin=M(0,0,0,7);p.Children.Add(t);
         }
         string prefix="https://github.com/SteamTracking/GameTracking-Dota2/blob/"+db.commit+"/game/";

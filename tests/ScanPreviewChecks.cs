@@ -52,6 +52,12 @@ partial class ContinuityChecks {
             Func<bool> kept=()=>Get(window,"pending")==first && preview.Source==source &&
                 selected.SetEquals(new[]{ids[0],ids[1]}) && (int)Get(window,"scanFilter")==2 &&
                 (bool)Get(window,"replaceCategory") && (string)accept.Content=="确认同步";
+            Call(window,"OpenPartyPage");
+            Check(kept() && !(bool)Get(window,"scanning") && !(bool)Get(window,"collecting") &&
+                (string)((Button)Get(window,"scanButton")).Content=="返回预览",
+                "party hotkey opens the catalog without discarding unsaved progress");
+            Click((Button)Get(window,"scanButton"));
+            Check(kept() && (bool)Get(window,"scanning"),"return from party to pending screenshot edits");
             Call(window,"PasteData",new DataObject());
             Check(kept() && (bool)Get(window,"ScanWarningOpen") &&
                 ((TextBlock)Get(window,"scanWarningText")).Text.Contains("保留"),

@@ -16,10 +16,10 @@ using System.Diagnostics;
 using System.Windows.Shapes;
 
 [assembly: AssemblyTitle("迷乱奇境手册")]
-[assembly: AssemblyDescription("技能与纪念品强化百科、收集进度、英雄纪念品池与开局筛选、装备介绍、合成与散件反查")]
+[assembly: AssemblyDescription("本局英雄识别、装备池与配方、纪念品、强化百科、强化模拟和收集进度")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.9.0")]
-[assembly: AssemblyInformationalVersion("1.1.9")]
+[assembly: AssemblyVersion("1.1.10.0")]
+[assembly: AssemblyInformationalVersion("1.1.10")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -135,8 +135,10 @@ public partial class Atlas : Window {
         query.TextChanged+=(s,e)=>{if(!updating)RefreshNav(null);}; query.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Down&&nav.SelectedItem!=null){((ListBoxItem)nav.SelectedItem).Focus();e.Handled=true;}};
         root.SizeChanged+=(s,e)=>{FitLayout(e.NewSize.Width,e.NewSize.Height); FitCollection(e.NewSize.Width,e.NewSize.Height);};
         InitCollection(collectionDirectory);
+        simDirectory=collectionDirectory==null?SimSave.DefaultDirectory():System.IO.Path.Combine(collectionDirectory,"simulations");
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
-        Closed+=delegate {ClearHint();ShutdownShuffle();};
+        SourceInitialized+=delegate {RegisterPartyShortcut();};
+        Closed+=delegate {ClearHint();ShutdownParty();ShutdownShuffle();};
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
     }
     void FitLayout(double w,double h){
@@ -159,10 +161,12 @@ public partial class Atlas : Window {
         poolHeading.FontSize=gearHeading.FontSize=narrow?13:15;poolHeading.Margin=gearHeading.Margin=M(narrow?8:12,0);
         detail.Margin=narrow?M(11,12,10,12):M(18,16,15,16);
         if(compactEntries!=narrow){compactEntries=narrow;foreach(var list in new[]{nav,pool,gearPool})foreach(var row in list.Items.OfType<ListBoxItem>())SizeEntry(row);}
+        FitParty(w,h);
+        FitSimulation(w,h);
         placeholder.Text=heroesMode?(narrow?"搜索英雄":"英雄名、简称或拼音"):(narrow?"装备或散件":"装备名或所需散件");
     }
     void Header(){
-        var header=G(null,new[]{-1.0,474});header.Margin=M(20,0,20,0);var brand=Stack(true);brand.VerticalAlignment=VerticalAlignment.Center;
+        var header=G(null,new[]{-1.0,537});header.Margin=M(16,0,16,0);var brand=Stack(true);brand.VerticalAlignment=VerticalAlignment.Center;
         var emblem=new System.Windows.Shapes.Path{Data=Geometry.Parse("M22,2 L39,20 22,40 5,20 Z M22,8 L31,20 22,33 13,20 Z M8,20 L36,20 M22,2 L22,40"),Stroke=C(Gold),StrokeThickness=1.5,Width=40,Height=42,Stretch=Stretch.Uniform};brand.Children.Add(emblem);
         var type=Stack();type.Margin=M(13,0);type.Children.Add(T("迷乱奇境手册",21,White,true));type.Children.Add(T("M I D W A Y    O F    M A D N E S S",9,Gold,true));brand.Children.Add(type);At(header,brand);
         var actions=Stack(true);actions.HorizontalAlignment=HorizontalAlignment.Right;
@@ -172,10 +176,13 @@ public partial class Atlas : Window {
         scanButton.Template=albumButton.Template=(ControlTemplate)FindResource("PlainNavigation");
         shuffleButton=Btn("神秘洗牌",ShowShuffle,"神秘洗牌");
         shuffleButton.Margin=M(0,0,8,0);
-        actions.Children.Add(shuffleButton);actions.Children.Add(scanButton);actions.Children.Add(albumButton);
+        simButton=Btn("强化模拟",ToggleSimulation);
+        simButton.Margin=M(0,0,8,0);
+        actions.Children.Add(simButton);actions.Children.Add(shuffleButton);actions.Children.Add(scanButton);actions.Children.Add(albumButton);
         pin=Btn("窗口置顶",()=>{shuffleWasPinned=false;SetPinned(!Topmost);});
         pin.ToolTip="在其他普通窗口上方显示";actions.Children.Add(pin);
         aboutButton=Btn("资料说明",About);aboutButton.Margin=M(8,0);actions.Children.Add(aboutButton);
+        foreach(var b in actions.Children.OfType<Button>())b.Padding=M(10,7,10,7);
         At(header,actions,0,1);UpdateHeader();
         headerBar=B(header,"#151D24");headerBar.BorderThickness=M(0,0,0,1);headerBar.BorderBrush=C(Line);At(root,headerBar);
     }
@@ -217,12 +224,14 @@ public partial class Atlas : Window {
     static void HeaderAction(Button button,string text,string hint){
         button.Content=text;Label(button,text.TrimStart('‹',' '));button.ToolTip=hint;
     }
-    bool ToolOpen { get { return shuffleOpen||AboutOpen; } }
+    bool ToolOpen { get { return shuffleOpen||AboutOpen||SimOpen; } }
     Grid CurrentPage { get { return scanning?scanPane:collecting?album:body; } }
     void UpdateHeader(){
+        HeaderAction(simButton,SimOpen?"返回手册":"强化模拟",SimOpen?"返回之前的页面  ·  Esc":"搭配物品与纪念品，模拟五档强化  ·  Ctrl+M");
         bool onScan=scanning&&!ToolOpen, onAlbum=collecting&&!scanning&&!ToolOpen;
-        HeaderAction(scanButton,onScan?"退出识别":"截图识别",
-            onScan?"关闭预览并返回收集进度，不导入截图":"查看成就截图，确认后导入  ·  Ctrl+V");
+        bool resumeScan=!scanning && pending!=null;
+        HeaderAction(scanButton,onScan?"退出识别":resumeScan?"返回预览":"截图识别",
+            onScan?"关闭预览并返回收集进度，不导入截图":resumeScan?"继续核对上次的成就截图，尚未导入":"查看成就截图，确认后导入  ·  Ctrl+V");
         HeaderAction(albumButton,onAlbum?"‹  返回图鉴":"收集进度",
             onAlbum?"返回刚才查看的图鉴  ·  Esc":"查看和管理收集进度");
         bool live=shuffleSession!=null;
@@ -236,10 +245,12 @@ public partial class Atlas : Window {
     string previousFooter;
     Brush previousFooterBrush;
     void LeaveTool(){
+        if(SimOpen)CloseSimulation();
         if(shuffleOpen)CloseShuffle();
         if(AboutOpen)CloseAbout();
     }
     void EnterTool(UIElement panel,string message){
+        CancelParty();
         LeaveTool();
         DismissScanWarning();
         if(readingShot){
@@ -278,11 +289,16 @@ public partial class Atlas : Window {
         query=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Foreground=C(White),CaretBrush=C(Gold),SelectionBrush=C("#71654F"),FontSize=13,Padding=new Thickness(0),VerticalContentAlignment=VerticalAlignment.Center};Label(query,"搜索");At(search,query,0,1);
         clear=Btn("×",()=>{query.Clear();query.Focus();},"清空搜索");clear.Background=Brushes.Transparent;clear.BorderThickness=new Thickness(0);clear.Padding=M();clear.MinHeight=22;At(search,clear,0,2);
         var sb=B(search,"#11181F",Line,5);sb.Margin=M(0,1,2,2);At(left,sb,1);
-        dirCount=T("",11,Muted,true);dirCount.Margin=M(5,3);At(left,dirCount,2);
         nav=new ListBox();Label(nav,"查询目录");At(left,nav,3);
+        BuildPartySidebar(sb);
     }
     void Keys(object sender,KeyEventArgs e){
         ClearHint();
+        if(PartyKey(e))return;
+        if(e.Key==Key.M&&Keyboard.Modifiers==ModifierKeys.Control){
+            e.Handled=true;if(!e.IsRepeat)ToggleSimulation();return;
+        }
+        if(SimOpen&&SimKey(e))return;
         if((e.Key==Key.F8||e.SystemKey==Key.F8) &&
            Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Alt) && shuffleSource==null){
             e.Handled=true;
@@ -310,11 +326,12 @@ public partial class Atlas : Window {
         if(souvenirView && e.Key==Key.Escape && souvenirSearch.Text.Length!=0){souvenirSearch.Clear();e.Handled=true;return;}
         if(souvenirView && e.Key==Key.Back)return;
         if(souvenirView && e.Key==Key.Escape){ToggleSouvenirs(false);e.Handled=true;return;}
-        if(e.Key==Key.F && (Keyboard.Modifiers&ModifierKeys.Control)!=0){query.Focus();query.SelectAll();e.Handled=true;}
-        if(e.Key==Key.Escape){if(query.Text.Length>0){query.Clear();}else if(history.Count>0){Back();}e.Handled=true;}
+        if(e.Key==Key.F && (Keyboard.Modifiers&ModifierKeys.Control)!=0){if(PartyVisible)ReturnToAll();query.Focus();query.SelectAll();e.Handled=true;}
+        if(e.Key==Key.Escape){if(query.Text.Length>0){query.Clear();}else if(history.Count>0){Back();}else if(PartyVisible){ReturnToAll();}e.Handled=true;}
         if(e.Key==Key.Back && !query.IsKeyboardFocused && history.Count>0){Back();e.Handled=true;}
     }
     void Switch(Page to,string preferred){
+        HandlePartyNavigation(to,preferred);
         if(to!=Page.Hero){showSouvenirs=false;showAugments=false;}
         page=to;updating=true;query.Clear();updating=false;history.Clear();
         var tabs=new[]{hTab,iTab,gTab};
@@ -360,7 +377,7 @@ public partial class Atlas : Window {
             var row=Entry(obj,h!=null?h.name:i.name,h!=null?h.english:null,h!=null?h.name:i.id);
             nav.Items.Add(row);if(Identity(obj)==preferred)match=row;
         }
-        dirCount.Text=(heroesMode?"英雄":(page==Page.Gear?"成装":"古董"))+"目录    /    "+nav.Items.Count.ToString("00");
+        UpdatePartyDirectory();
         if(match==null&&nav.Items.Count>0)match=(ListBoxItem)nav.Items[0];nav.SelectedItem=match;
         updating=false;history.Clear();
         if(match!=null){nav.ScrollIntoView(match);SelectNavigation(match.Tag);}
@@ -371,6 +388,7 @@ public partial class Atlas : Window {
         if(hero!=null){lastHero=hero.name;current=index[PoolIds().First()];}
         else{current=(Item)obj;if(page==Page.Gear)lastGear=current.id;else lastItem=current.id;}
         RenderContext();MarkCurrent();RenderDetail();
+        HighlightParty();
     }
     IEnumerable<string> PoolIds(){
         return hero.antiques.OrderBy(id=>hero.name=="水晶室女"&&id=="item_dc_spell_prism"?0:1)

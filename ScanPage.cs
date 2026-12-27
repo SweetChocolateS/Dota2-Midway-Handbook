@@ -43,6 +43,11 @@ public partial class Atlas {
         scanning=true;readingShot=false;scanRequest++;
         album.Visibility=Visibility.Collapsed;scanPane.Visibility=Visibility.Visible;
         UpdateHeader();
+        if(pending!=null){
+            ScanSummary();
+            footer.Text="截图识别    /    保留了上次预览与勾选    ·    尚未导入";
+            scanPaste.Focus();return;
+        }
         scanPreview.Source=null;
         ResetScan("可粘贴截图、拖入图片，或选择本机图片文件。");
         scanPaste.Focus();

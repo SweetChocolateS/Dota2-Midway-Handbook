@@ -311,6 +311,7 @@ partial class ContinuityChecks {
         var window=(Window)New("Atlas",folder);
         try {
             CheckCurrentBuild(window);
+            CheckParty(window);
             CheckSavedAlias(window,folder);
             CheckCatalog(window);
             CheckScanPreview(window);
