@@ -100,38 +100,97 @@ public sealed class SimPlan {
 public static class SimSave {
     public static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=8000000,RecursionLimit=48};}
     public static string DefaultDirectory(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MidwayAtlas","simulations");}
+    // Keep an unreadable file distinct from a missing or malformed one.
+    // In particular a sharing violation must never authorize a replacement.
+    static SimPlan ReadPlan(string path,SimEngine engine,string hero,out bool damaged){
+        damaged=false;
+        string text;
+        try{
+            using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete)){
+                if(file.Length>262144){damaged=true;return null;}
+                using(var reader=new StreamReader(file,new UTF8Encoding(false,true)))text=reader.ReadToEnd();
+            }
+        }catch(FileNotFoundException){return null;}
+        catch(DirectoryNotFoundException){return null;}
+        catch(DecoderFallbackException){damaged=true;return null;}
+        try{
+            var json=Json();
+            var fields=json.DeserializeObject(text) as Dictionary<string,object>;
+            // SimPlan's default constructor would supply an empty bag when absent.
+            if(fields!=null&&fields.ContainsKey("bag")){
+                var raw=json.ConvertToType<SimPlan>(fields);
+                if(raw!=null&&raw.hero==hero&&raw.bag!=null&&raw.bag.Length==6)return engine.Normalize(raw);
+            }
+        }catch(ArgumentException){}
+        catch(InvalidOperationException){}
+        catch(FormatException){}
+        catch(OverflowException){}
+        catch(InvalidCastException){}
+        damaged=true;return null;
+    }
     public static SimPlan Load(string dir,SimEngine engine,string hero,out string warning) {
         warning=null;
         if(!engine.Heroes.ContainsKey(hero))throw new ArgumentException("英雄不存在");
         string path=Path.Combine(dir,hero+".json");
-        bool damaged=false;
+        bool problem=false;
         foreach(string name in new[]{path,path+".bak"}) {
-            if(!File.Exists(name))continue;
-            try {
-                if(new FileInfo(name).Length>262144)throw new InvalidDataException();
-                var raw=Json().Deserialize<SimPlan>(File.ReadAllText(name,Encoding.UTF8));
-                if(raw==null||raw.hero!=hero||raw.bag==null||raw.bag.Length!=6)throw new InvalidDataException();
-                SimPlan x=engine.Normalize(raw);
-                if(damaged)warning="配装文件损坏，已读取上一份备份";
-                return x;
-            }catch(Exception){damaged=true;}
+            try{
+                bool damaged;
+                var loaded=ReadPlan(name,engine,hero,out damaged);
+                problem|=damaged;
+                if(loaded==null)continue;
+                if(name!=path)warning="配装主文件缺失或无法读取，已载入备份";
+                return loaded;
+            }catch(Exception){problem=true;}
         }
-        if(damaged)warning="配装文件无法读取，已打开空方案";
+        if(problem)warning="配装文件无法读取，已打开空方案";
         return new SimPlan{hero=hero};
     }
+    static void Publish(string path,string text,string backup){
+        string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            using(var file=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                var bytes=Encoding.UTF8.GetBytes(text);
+                file.Write(bytes,0,bytes.Length);file.Flush(true);
+            }
+            if(File.Exists(path))File.Replace(tmp,path,backup,true);
+            else File.Move(tmp,path);
+        }finally{
+            try{File.Delete(tmp);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
     public static bool Store(string dir,SimEngine engine,SimPlan plan) {
-        string tmp=null;
-        try {
+        string previous=null,warning;
+        return StoreCurrent(dir,engine,plan,ref previous,out warning);
+    }
+    internal static bool StoreCurrent(string dir,SimEngine engine,SimPlan plan,ref string previous,out string warning){
+        warning="配装未保存，修改暂存于此窗口。请检查文件占用或权限，下一次修改时会重试";
+        try{
             var valid=engine.Normalize(plan);
-            Directory.CreateDirectory(dir);
+            var json=Json();string next=json.Serialize(valid);
             string path=Path.Combine(dir,valid.hero+".json");
-            tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-            File.WriteAllText(tmp,Json().Serialize(valid),new UTF8Encoding(false));
-            if(!File.Exists(path))File.Move(tmp,path);
-            else File.Replace(tmp,path,path+".bak",true);
-            return true;
+            using(var gate=new System.Threading.Mutex(false,@"Local\MidwayAtlas.Simulation."+valid.hero)){
+                try{if(!gate.WaitOne(300))return false;}
+                catch(System.Threading.AbandonedMutexException){} // the current thread now owns it
+                try{
+                    Directory.CreateDirectory(dir);
+                    bool damaged;
+                    var primary=ReadPlan(path,engine,valid.hero,out damaged);
+                    var current=primary??ReadPlan(path+".bak",engine,valid.hero,out damaged);
+                    if(previous!=null&&current!=null){
+                        string disk=json.Serialize(current);
+                        if(disk!=previous&&disk!=next){
+                            warning="磁盘配装已变更，本窗口的修改未保存。重新打开手册可读取磁盘方案";
+                            return false;
+                        }
+                    }
+                    // Never rotate a broken primary over the last readable copy.
+                    if(current==null)Publish(path+".bak",next,null);
+                    Publish(path,next,primary==null?null:path+".bak");
+                    previous=next;warning=null;return true;
+                }finally{gate.ReleaseMutex();}
+            }
         }catch(Exception){return false;}
-        finally {if(tmp!=null)try{File.Delete(tmp);}catch(Exception){}}
     }
 }
 public sealed class SimNumber {

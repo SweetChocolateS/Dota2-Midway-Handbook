@@ -326,6 +326,7 @@ public partial class Atlas {
         }
     }
     void RenderScan(){
+        if(pending==null)return;
         ScanSummary();scanItems.Children.Clear();scanScroll.ScrollToTop();
         var list=pending.Candidates.Where(id=>scanFilter==3||(scanFilter==2?pending.Review.Contains(id):checkedScan.Contains(id)==(scanFilter==1)))
             .Select(ScanObject).OrderBy(c=>c.Souvenir&&c.Owners.Count==1?1:0).ThenBy(c=>c.Name,alphabet);

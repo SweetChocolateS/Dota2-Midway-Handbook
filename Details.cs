@@ -71,7 +71,7 @@ public partial class Atlas {
         if(history.Count!=0){
             var bar=Stack(true);var back=Chip("‹  返回"+history.Peek().Item1.name,Back);back.ToolTip="返回上一件装备  ·  Backspace";
             bar.Children.Add(back);
-            if(history.Count>1){var home=Chip("回到起点",()=>{var first=history.Last();history.Clear();current=first.Item1;MarkCurrent();RenderDetail();detailScroll.ScrollToVerticalOffset(first.Item2);});bar.Children.Add(home);}
+            if(history.Count>1){var home=Chip("回到起点",()=>{if(history.Count==0)return;var first=history.Last();history.Clear();current=first.Item1;MarkCurrent();RenderDetail();detailScroll.ScrollToVerticalOffset(first.Item2);});bar.Children.Add(home);}
             bar.Margin=M(0,0,0,3);detail.Children.Add(bar);
         }
         var top=G(null,new[]{70.0,-1,85});

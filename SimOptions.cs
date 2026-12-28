@@ -12,6 +12,7 @@ public partial class Atlas {
         if(overviewBody!=null)HideSelector();else HideSimPopup();
     }
     void HideSimPopup(){
+        activeSocketDrag=null;
         if(simPopup!=null){simPopup.Children.Clear();simPopup.Visibility=Visibility.Collapsed;simPopup.Background=C("#CE10181F");}
         if(overviewBody!=null){overviewBody=null;overviewScroll=overviewTotalsScroll=null;simScope=0;}
         ResetInstall();

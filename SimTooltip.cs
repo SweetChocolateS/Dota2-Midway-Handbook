@@ -257,13 +257,24 @@ public partial class Atlas {
         At(frame,panel,1);frame.Width=panel.ColumnDefinitions.Sum(x=>x.Width.Value);
         return B(frame,TipBack,"#010307",0);
     }
+    void BindSimHint(Button owner,Action populate){
+        var source=simulation;
+        owner.ToolTipOpening+=(s,e)=>{
+            if(source!=simulation||!ActiveSimControl(owner)){e.Handled=true;return;}
+            populate();
+        };
+        owner.IsVisibleChanged+=(s,e)=>{
+            var tip=owner.ToolTip as ToolTip;
+            if(!(bool)e.NewValue&&tip!=null&&tip.IsOpen)tip.IsOpen=false;
+        };
+    }
     void DynamicHint(Button b,Func<FrameworkElement> build){
         var tip=new ToolTip{Padding=M(),BorderThickness=M(),Background=Brushes.Transparent,HasDropShadow=true};
         b.ToolTip=tip;ToolTipService.SetInitialShowDelay(b,210);ToolTipService.SetShowDuration(b,45000);
-        b.ToolTipOpening+=(o,e)=>{
+        BindSimHint(b,()=>{
             var card=build();
             tip.Content=new Viewbox{Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,MaxHeight=Math.Max(280,SystemParameters.WorkArea.Height*.88),Child=card};
-        };
+        });
         b.ToolTipClosing+=(o,e)=>{tip.Content=null;};
     }
     FrameworkElement HoverCard(SimBlock block){
@@ -275,7 +286,10 @@ public partial class Atlas {
         return B(panel,"#07070B","#030405");
     }
     void PowerHint(Button b,SimBlock power){DynamicHint(b,()=>HoverCard(power));}
-    void ItemHint(Button b,int pos){DynamicHint(b,()=>HoverCard(simulation.Slots[pos].Item));}
+    void ItemHint(Button b,int pos){
+        var item=simulation.Slots[pos].Item;
+        if(item!=null)PowerHint(b,item);
+    }
     void AttachCandidate(Button b,string key,bool relic,string fallback){
         if(!relic&&key==SimEngine.Shard){HudHint(b,Art(key),index[key].name,UpgradeTip(false));return;}
         DynamicHint(b,()=>{

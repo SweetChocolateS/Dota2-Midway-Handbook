@@ -32,7 +32,7 @@ partial class ContinuityChecks {
     }
     static void CheckCurrentBuild(Window window) {
         object db=Get(window,"db");
-        Check((int)Get(db,"build")==7052 && app.GetName().Version.ToString(3)=="1.1.11",
+        Check((int)Get(db,"build")==7052 && app.GetName().Version.ToString(3)=="1.1.12",
             "executable and embedded catalog versions");
         const string axe="item_dc_vindicators_axe";
         var terms=new[]{"正义之斧","复仇者之斧","Vindicator's Axe"};
@@ -96,5 +96,10 @@ partial class ContinuityChecks {
         Click(pane.Children.OfType<Button>().Single());
         Check(query.Text==""&&shown().Count>2,"genuine no-match search still resets the filter");
         Call(window,"ToggleSouvenirs",false);
+        var oldTab=(Button)Get(window,"souvenirTab");
+        Click((Button)Get(window,"iTab"));Click(filter);Click(oldTab);
+        Check(!(bool)Get(window,"openingOnly")&&!(bool)Get(window,"souvenirView")&&Get(window,"hero")==null,
+            "a hidden filter and a detached tab cannot change the active catalog");
+        Click((Button)Get(window,"hTab"));
     }
 }

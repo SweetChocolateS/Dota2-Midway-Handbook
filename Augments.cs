@@ -62,6 +62,7 @@ public partial class Atlas {
         RenderContext();MarkCurrent();RenderDetail();
     }
     void FocusRelic(Souvenir s){
+        if(hero==null||s==null||!hero.Souvenirs.Contains(s.id))return;
         specialMode=false;relicMode=true;allRelics=false;showSouvenirs=false;showAugments=true;
         RenderContext();MarkCurrent();RenderDetail();
         skillFilter=s.id;RenderAugments();
@@ -361,13 +362,13 @@ public partial class Atlas {
             bar.ToolTip=CollectionTip(names+"\n"+souvenirIndex[id].intro+"\n可获得的英雄    "+String.Join("、",souvenirOwners[id].Select(h=>h.name))+
                 (hero.Souvenirs.Contains(id)?"\n点击查看纪念品详情。":"\n当前英雄的纪念品池不含此项。"));
             if(hero.Souvenirs.Contains(id)){
-                bar.Cursor=Cursors.Hand;bar.MouseLeftButtonUp+=(s,e)=>OpenRelicDetail(id);
+                bar.Cursor=Cursors.Hand;bar.MouseLeftButtonUp+=(s,e)=>{if(ActiveControl(bar))OpenRelicDetail(id);};
             }
         }
         Label(bar,names);return bar;
     }
     void OpenRelicDetail(string id){
-        if(!hero.Souvenirs.Contains(id))return;
+        if(hero==null||!hero.Souvenirs.Contains(id))return;
         selectedSouvenir=souvenirIndex[id];
         if(Status(hero,selectedSouvenir)!=Availability.Opening)openingOnly=false;
         ToggleSouvenirs(true);

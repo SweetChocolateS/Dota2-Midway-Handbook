@@ -364,11 +364,18 @@ class SimChecks {
         string dir=Path.Combine(Path.GetTempPath(),"Midway-SimChecks-"+Guid.NewGuid().ToString("N"));
         try{
             var b=Plan();Set(b,0,Dmg);Check(SimSave.Store(dir,e,b),"save");
+            var path=Path.Combine(dir,b.hero+".json");
+            var first=File.ReadAllText(path);
+            Check(File.ReadAllText(path+".bak")==first,"first save has a backup");
             Set(b,0,Dmg,Amp);Check(SimSave.Store(dir,e,b),"save backup");
             string msg;var loaded=SimSave.Load(dir,e,b.hero,out msg);
             TestNova(loaded,695,8,175);Check(msg==null,"valid file");
             File.WriteAllText(Path.Combine(dir,b.hero+".json"),"{");
             loaded=SimSave.Load(dir,e,b.hero,out msg);TestNova(loaded,560,8,175);Check(msg!=null,"recovery notice");
+            Check(SimSave.Store(dir,e,b)&&File.ReadAllText(path+".bak")==first,"corrupt file never replaces backup");
+            File.WriteAllText(path,"{\"hero\":\""+b.hero+"\"}");
+            loaded=SimSave.Load(dir,e,b.hero,out msg);
+            Check(msg!=null&&loaded.bag[0].gems[0].id==Dmg,"incomplete JSON cannot mask the backup");
             b.bag[0].gems[0].tier=45;b.relics.Add("bad");b.bag[1]=null;b.level=999999;
             loaded=e.Normalize(b);Check(loaded.level==30&&loaded.relics.Count==0&&loaded.bag[0].gems[0]==null,"sanitize");
             Check(!File.Exists(Path.Combine(dir,"collection.json")),"isolated data");

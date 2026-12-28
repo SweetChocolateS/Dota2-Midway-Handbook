@@ -207,7 +207,7 @@ public partial class Atlas {
         var frame=B(content,selected?"#52412C":null,selected?"#C8A069":null,2,M(1,0,1,0));
         var button=HudControl("技能强化 "+s.Title,frame,()=>ShowSkill(id));button.Margin=M(simSmall?0:1,many?0:1,simSmall?0:1,0);
         PowerHint(button,s);
-        button.PreviewMouseRightButtonDown+=(sender,e)=>{e.Handled=true;ChooseSkillGems(id);};
+        button.PreviewMouseRightButtonDown+=(sender,e)=>{e.Handled=true;if(ActiveSimControl(button))ChooseSkillGems(id);};
         return button;
     }
     static void ShowMana(Grid g,SimBlock b,double size){

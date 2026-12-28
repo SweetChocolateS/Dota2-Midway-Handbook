@@ -18,8 +18,8 @@ using System.Windows.Shapes;
 [assembly: AssemblyTitle("迷乱奇境手册")]
 [assembly: AssemblyDescription("本局英雄识别、装备池与配方、纪念品、强化百科、强化模拟和收集进度")]
 [assembly: AssemblyProduct("迷乱奇境手册")]
-[assembly: AssemblyVersion("1.1.11.0")]
-[assembly: AssemblyInformationalVersion("1.1.11")]
+[assembly: AssemblyVersion("1.1.12.0")]
+[assembly: AssemblyInformationalVersion("1.1.12")]
 
 namespace MidwayAtlas {
 public class Part { public string id {get;set;} public int qty {get;set;} public int cost {get;set;} }
@@ -68,7 +68,7 @@ public partial class Atlas : Window {
     ListBox nav,pool,gearPool;
     ScrollViewer detailScroll;
     StackPanel detail;
-    bool updating=false, compactEntries=false;
+    bool updating=false, compactEntries=false, windowClosed;
     Page page;
     bool heroesMode { get { return page==Page.Hero; } }
     Hero hero;
@@ -85,7 +85,31 @@ public partial class Atlas : Window {
     static void At(Grid g,UIElement e,int row=0,int col=0){Grid.SetRow(e,row);Grid.SetColumn(e,col);g.Children.Add(e);}
     static Border B(UIElement child,string bg=null,string line=null,double radius=0,Thickness? padding=null){return new Border{Child=child,Background=bg==null?null:C(bg),BorderBrush=line==null?null:C(line),BorderThickness=new Thickness(line==null?0:1),CornerRadius=new CornerRadius(radius),Padding=padding??new Thickness(0)};}
     static StackPanel Stack(bool horizontal=false){return new StackPanel{Orientation=horizontal?Orientation.Horizontal:Orientation.Vertical};}
-    static Button Btn(string text,Action action,string label=null){var b=new Button{Content=text,FontSize=13,VerticalAlignment=VerticalAlignment.Center,MinHeight=30};AutomationProperties.SetName(b,label??text);b.Click+=(s,e)=>action();return b;}
+    // Queued input can arrive after a tab switch or a rebuild of a list.
+    // Follow logical parents so this also works before templates are applied.
+    static bool ActiveControl(FrameworkElement owner,DependencyObject layer=null){
+        if(!owner.IsEnabled)return false;
+        for(DependencyObject node=owner;node!=null;node=LogicalTreeHelper.GetParent(node)){
+            var window=node as Atlas;
+            if(window!=null)return layer==null&&!window.windowClosed;
+            var popup=node as System.Windows.Controls.Primitives.Popup;
+            if(popup!=null)return layer==null&&popup.IsOpen;
+            var element=node as UIElement;
+            if(element!=null&&element.Visibility!=Visibility.Visible)return false;
+            if(node==layer)return true;
+        }
+        return false;
+    }
+    static Button Btn(string text,Action action,string label=null){
+        var b=new Button{Content=text,FontSize=13,VerticalAlignment=VerticalAlignment.Center,MinHeight=30};
+        AutomationProperties.SetName(b,label??text);
+        b.Click+=(s,e)=>{
+            // Mark it handled so secondary handlers cannot edit a hidden page.
+            if(!ActiveControl(b)){e.Handled=true;return;}
+            action();
+        };
+        return b;
+    }
     static Border Pill(string s,string fg=Gold,string bg="#342F28"){var p=B(T(s,11,fg,true),bg,null,3,M(7,3,7,3));p.VerticalAlignment=VerticalAlignment.Center;p.HorizontalAlignment=HorizontalAlignment.Left;return p;}
     static void Label(object element,string name){AutomationProperties.SetName((DependencyObject)element,name);}
     static string N(int x){return x.ToString("N0",CultureInfo.InvariantCulture);}
@@ -138,7 +162,10 @@ public partial class Atlas : Window {
         simDirectory=collectionDirectory==null?SimSave.DefaultDirectory():System.IO.Path.Combine(collectionDirectory,"simulations");
         AllowDrop=true;PreviewDragOver+=ScanDrag;PreviewDrop+=ScanDrop;
         SourceInitialized+=delegate {RegisterPartyShortcut();};
-        Closed+=delegate {ClearHint();ShutdownParty();ShutdownShuffle();};
+        Closed+=delegate {
+            windowClosed=true;
+            ClearHint();ShutdownParty();ShutdownShuffle();
+        };
         PreviewKeyDown+=Keys; Switch(Page.Hero,lastHero);
     }
     void FitLayout(double w,double h){
@@ -468,11 +495,18 @@ public partial class Atlas : Window {
     void OpenLink(string url){try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch{MessageBox.Show(this,"未能打开系统浏览器。资料地址为 "+url,"资料来源");}}
     [STAThread]
     public static int Main() {
+        bool started=false;
         try {
             var app=new Application();
-            return app.Run(new Atlas());
+            var window=new Atlas();
+            window.ContentRendered+=delegate {started=true;};
+            return app.Run(window);
         } catch(Exception e) {
-            MessageBox.Show("无法启动迷乱奇境手册。\n"+e.Message,"迷乱奇境");
+            var error=e.GetBaseException();
+            var method=error.TargetSite;
+            string reason=started?"手册运行时发生错误，请重新打开。":"无法启动迷乱奇境手册。";
+            string detail=error.GetType().Name+(method==null?"":" · "+method.Name);
+            MessageBox.Show(reason+"\n"+error.Message+"\n\nv"+AppVersion+" · "+detail,"迷乱奇境",MessageBoxButton.OK,MessageBoxImage.Error);
             return 1;
         }
     }

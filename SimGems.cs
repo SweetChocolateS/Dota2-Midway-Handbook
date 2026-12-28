@@ -217,7 +217,7 @@ public partial class Atlas {
             var previewText=Wrap(info,12,White);previewText.MaxWidth=365;
             var hint=G(null,new[]{57.0,-1});var hintIcon=HudImage(CogArt(a,tier),49,49);hintIcon.VerticalAlignment=VerticalAlignment.Top;
             At(hint,hintIcon);At(hint,previewText,0,1);b.ToolTip=hint;SimTip(b);
-            b.ToolTipOpening+=(sender,ev)=>{previewText.Text=info+"\n\n"+GemPreview(a,tier);};
+            BindSimHint(b,()=>{previewText.Text=info+"\n\n"+GemPreview(a,tier);});
             At(g,b,0,slot+1);
         }
         var border=B(g,"#21202B",null,1,M(1,0,2,0));border.Margin=M(0,0,3,3);return border;

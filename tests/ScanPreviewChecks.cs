@@ -93,7 +93,11 @@ partial class ContinuityChecks {
             Check(Get(window,"pending")==next && preview.Source!=source && selected.SetEquals(new[]{ids[0]}) &&
                 (int)Get(window,"scanFilter")==0 && !(bool)Get(window,"replaceCategory") &&
                 !sync.IsEnabled && accept.IsEnabled,"new result replaces edits and keeps merge-only restrictions on failure");
+            var retired=(Button)((UniformGrid)items.Children[1]).Children[0];
+            var oldFilter=((Button[])Get(window,"scanFilters"))[3];
             Call(window,"CloseScan");
+            Click(retired);Click(oldFilter);
+            Check((int)Get(window,"scanFilter")==0&&selected.Count==0,"retired scan controls ignore late clicks");
             Check(Get(window,"pending")==null && preview.Source==null && selected.Count==0 &&
                 ((HashSet<string>)marks.GetValue(window)).Count==0 && !Directory.Exists(folder),
                 "explicit exit discards preview without saving progress");

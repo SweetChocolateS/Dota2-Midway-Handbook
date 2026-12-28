@@ -135,6 +135,7 @@ public partial class Atlas {
         At(simPopup,surround);Label(overviewBody,"所有强化");DrawOverview();close.Focus();
     }
     void DrawOverview(){
+        activeSocketDrag=null; // Cancel a drag if the sockets are rebuilt mid-operation.
         double y=overviewReturn==null?SimOffset(overviewScroll):overviewReturn.Offset;
         double totalsY=overviewReturn==null?SimOffset(overviewTotalsScroll):overviewReturn.Totals;
         while(overviewBody.Children.Count>1)overviewBody.Children.RemoveAt(1);
@@ -203,7 +204,7 @@ public partial class Atlas {
         source.PreviewMouseLeftButtonDown+=(s,e)=>{origin=e.GetPosition(source);down=true;};
         source.PreviewMouseLeftButtonUp+=(s,e)=>{down=false;};
         source.PreviewMouseMove+=(s,e)=>{
-            if(!down||e.LeftButton!=MouseButtonState.Pressed)return;
+            if(!down||e.LeftButton!=MouseButtonState.Pressed||!ActiveSimControl(source))return;
             var p=e.GetPosition(source);
             if(Math.Abs(p.X-origin.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(p.Y-origin.Y)<SystemParameters.MinimumVerticalDragDistance)return;
             down=false;source.ReleaseMouseCapture();e.Handled=true;
@@ -279,7 +280,7 @@ public partial class Atlas {
         btn.Drop+=(s,e)=>{
             card.BorderBrush=edge;
             var drag=activeSocketDrag;
-            if(drag==null||drag.Owner!=this)return;
+            if(drag==null||drag.Owner!=this||!ActiveSimControl(btn))return;
             e.Handled=true;e.Effects=DragDropEffects.Move;
             if(drag.Tool==-2){if(pendingAugment!=null)OverviewClick(pos,n);return;}
             ResetInstall();simScope=0;
@@ -287,11 +288,11 @@ public partial class Atlas {
             else MoveSocket(drag.Pos,drag.Hole,pos,n,false);
         };
         btn.PreviewMouseRightButtonDown+=(s,e)=>{
-            e.Handled=true;if(pendingAugment!=null||stone==null)return;
+            e.Handled=true;if(pendingAugment!=null||stone==null||!ActiveSimControl(btn))return;
             RemoveFromOverview(pos,n);
         };
         btn.PreviewKeyDown+=(s,e)=>{
-            if(e.Key!=Key.Delete||pendingAugment!=null||stone==null)return;
+            if(e.Key!=Key.Delete||pendingAugment!=null||stone==null||!ActiveSimControl(btn))return;
             e.Handled=true;RemoveFromOverview(pos,n);
         };
         return btn;

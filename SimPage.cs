@@ -21,19 +21,27 @@ public partial class Atlas {
     SimSlotResult CurrentResult {get{return simulation.Slots[simItem];}}
     sealed class SimHistory {
         public SimPlan Plan;
+        public string Saved,SaveWarning;
         public readonly List<SimPlan> Undo=new List<SimPlan>(), Redo=new List<SimPlan>();
     }
     readonly Dictionary<string,SimHistory> simHistories=new Dictionary<string,SimHistory>();
     SimHistory SimPast {get{return simHistories[plan.hero];}}
     string simTarget="",simSkill="";
     int simItem,simHole,simPool,simGemTab,simScope,simFilter;
-    bool simOnlyChanged,simPicked,simAuto,simSmall,simLow,simTight,simIgnore,simNotSaved,simWide,simCompactSearch;
+    bool simOnlyChanged,simPicked,simAuto,simSmall,simLow,simTight,simIgnore,simWide,simCompactSearch;
     static readonly string[] simPoolNames={"成装","古董","纪念品","散件"};
     static readonly string[] simGemNames={"技能","装备","纪念品","特殊"};
     static readonly string[] simFilterNames={"全部","技能","纪念品","装备"};
     static readonly string[] simStats={"力量","敏捷","智力"};
-    static Button SimBtn(string title,Action click,bool on=false,string tip=null,double size=12){
-        var b=Btn(title,click);b.SetResourceReference(Control.TemplateProperty,"SimControl");
+    bool ActiveSimControl(FrameworkElement owner){
+        if(!SimOpen||simulation==null||windowClosed)return false;
+        var layer=simPopup.Visibility==Visibility.Visible?simPopup:simPicker>=0?simSelector:simPane;
+        return ActiveControl(owner,layer);
+    }
+    Button SimBtn(string title,Action click,bool on=false,string tip=null,double size=12){
+        Button b=null;
+        b=Btn(title,()=>{if(ActiveSimControl(b))click();});
+        b.SetResourceReference(Control.TemplateProperty,"SimControl");
         b.HorizontalContentAlignment=HorizontalAlignment.Center;b.VerticalContentAlignment=VerticalAlignment.Center;
         b.MinHeight=25;b.FontSize=size;b.Padding=M(6,4,6,4);
         b.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;
@@ -41,7 +49,7 @@ public partial class Atlas {
         b.BorderBrush=C(on?SimEdge:"#46414E");b.ToolTip=tip;
         return b;
     }
-    static Button SimRow(string name,UIElement content,Action click,bool active,string tip=null){
+    Button SimRow(string name,UIElement content,Action click,bool active,string tip=null){
         var b=SimBtn(name,click,active,tip);b.Content=content;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         b.Background=C(active?SimOn:"#24242F");b.Padding=M(6,5,6,5);b.Margin=M(0,0,3,4);
         b.BorderBrush=C(active?SimEdge:"#393746");b.VerticalContentAlignment=VerticalAlignment.Center;
@@ -57,14 +65,14 @@ public partial class Atlas {
         var s=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,CanContentScroll=false,Focusable=false};
         Label(s,label);content=Stack();s.Content=content;return s;
     }
-    static Grid SimTabs(string[] names,int selected,Action<int> change,double font=12){
+    Grid SimTabs(string[] names,int selected,Action<int> change,double font=12){
         var g=G(null,Enumerable.Repeat(-1.0,names.Length).ToArray());
         for(int i=0;i<names.Length;i++){
             int n=i;var b=SimBtn(names[i],()=>change(n),i==selected,null,font);
             b.Margin=M(0,0,i+1<names.Length?3:0,0);b.Padding=M(0,4,0,4);At(g,b,0,i);
         }return g;
     }
-    static Border SimSearch(string text,out TextBox box,Action change){
+    Border SimSearch(string text,out TextBox box,Action change){
         var g=G(null,new[]{-1.0,23});
         var hint=T(text,12,Soft);hint.IsHitTestVisible=false;At(g,hint);
         var input=new TextBox{Foreground=C(White),Background=Brushes.Transparent,CaretBrush=C(Gold),SelectionBrush=C("#77664A"),BorderThickness=M(),Padding=M(),FontSize=12,VerticalContentAlignment=VerticalAlignment.Center};
@@ -130,10 +138,11 @@ public partial class Atlas {
         SimHistory history;
         if(!simHistories.TryGetValue(id,out history)){
             history=simHistories[id]=new SimHistory{Plan=SimSave.Load(simDirectory,sim,id,out warning)};
+            history.Saved=SimSave.Json().Serialize(history.Plan);
         }
         plan=history.Plan;
         simItem=simHole=simPool=simGemTab=simScope=simFilter=0;
-        simSkill=simTarget="";simPicked=simAuto=simOnlyChanged=simNotSaved=false;
+        simSkill=simTarget="";simPicked=simAuto=simOnlyChanged=false;
         int first=Array.FindIndex(plan.bag,s=>s.item!=null&&s.gems.Any(x=>x==null));
         if(first<0)first=Array.FindIndex(plan.bag,s=>s.item!=null);
         simItem=Math.Max(0,first);simHole=FirstSocket(CurrentSlot);
@@ -157,8 +166,9 @@ public partial class Atlas {
         simMessage=(simMessage??"")+"  ·  "+label+"新增 "+newGems.Count+" 项强化，点击「技能」查看全部";
     }
     void SaveSim(bool top){
-        SimPast.Plan=plan;
-        simNotSaved=!SimSave.Store(simDirectory,sim,plan);Recalculate(top,false);
+        var history=SimPast;history.Plan=plan;
+        SimSave.StoreCurrent(simDirectory,sim,plan,ref history.Saved,out history.SaveWarning);
+        Recalculate(top,false);
     }
     void UndoSim(bool redo=false){
         var t=SimPast;
@@ -188,7 +198,8 @@ public partial class Atlas {
     }
     void SimNotice(string msg){
         if(!SimOpen)return;
-        string warning=simNotSaved?"文件夹不可写，修改暂存于本次打开的手册":simulation!=null&&simulation.Locked>0?simulation.Alerts.FirstOrDefault():null;
+        string warning=plan==null?null:SimPast.SaveWarning;
+        if(warning==null&&simulation!=null&&simulation.Locked>0)warning=simulation.Alerts.FirstOrDefault();
         footer.Foreground=C(warning==null?Muted:SimWarning);
         footer.Text=warning??msg??"先选装备和纪念品，再选择强化并点击目标孔位  ·  悬停查看属性  ·  Ctrl+Z 撤销  ·  每位英雄自动保存";
     }

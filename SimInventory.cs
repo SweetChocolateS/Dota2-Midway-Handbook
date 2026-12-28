@@ -171,12 +171,12 @@ public partial class Atlas {
         var title="物品栏 "+(pos+1)+" "+(empty?"空":index[s.item].name);
         var slot=HudControl(title,frame,()=>{if(empty)OpenEquipmentSlot(pos);else PickSimItem(pos);});slot.Margin=M(2,2,2,2);
         slot.PreviewMouseLeftButtonDown+=(o,e)=>{
-            if(empty||e.ClickCount!=2||simItem!=pos)return;
+            if(empty||e.ClickCount!=2||simItem!=pos||!ActiveSimControl(slot))return;
             e.Handled=true;OpenEquipmentSlot(pos);
         };
         if(empty)slot.ToolTip="第 "+(pos+1)+" 格  ·  点击选择装备";
         else ItemHint(slot,pos);
-        slot.PreviewMouseRightButtonDown+=(o,e)=>{e.Handled=true;RemoveSimItem(pos);};return slot;
+        slot.PreviewMouseRightButtonDown+=(o,e)=>{e.Handled=true;if(ActiveSimControl(slot))RemoveSimItem(pos);};return slot;
     }
     void DrawBag(){
         var area=G(new[]{-.72,-.28});area.Background=HudTexture("inventory_bg");
@@ -215,7 +215,7 @@ public partial class Atlas {
             for(int i=0;i<shown.Length;i++){
                 string id=shown[i];var badge=HudFit(RelicMedal(id,HudShort?41:simSmall?48:60,simTarget==id));
                 var b=HudControl("纪念品强化 "+sim.Relics[id].name,badge,()=>ShowSkill(id));PowerHint(b,simulation.Powers[id]);
-                b.PreviewMouseRightButtonDown+=(sender,e)=>{e.Handled=true;ChooseSkillGems(id);};At(row,b,0,i);
+                b.PreviewMouseRightButtonDown+=(sender,e)=>{e.Handled=true;if(ActiveSimControl(b))ChooseSkillGems(id);};At(row,b,0,i);
             }
             if(shown.Length<plan.relics.Count){
                 var more=HudControl("查看已选纪念品",HudText("+"+(plan.relics.Count-cap),15,HudGold),()=>{

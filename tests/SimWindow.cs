@@ -344,14 +344,58 @@ class SimWindow {
         Call("LoadSimHero","arc_warden");Check(Result.Used==48,"other hero unchanged after clear and unload");
         Console.WriteLine("Inventory: all six empty cells, double click, unload button and right click, nested Back/X, filter, clear all, restore/redo OK");
     }
+    static bool TipEvent(Button button,bool open){
+        var ev=(ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),Flags,null,new object[]{open},null);
+        ev.RoutedEvent=open?FrameworkElement.ToolTipOpeningEvent:FrameworkElement.ToolTipClosingEvent;
+        button.RaiseEvent(ev);return ev.Handled;
+    }
+    static void DelayedSimulationEvents(){
+        Call("LoadSimHero","kunkka");Call("ResetSimulation");
+        Call("EquipSim","item_greater_crit");Call("EquipSim","item_harpoon");Update();
+        const string slot="物品栏 2 鱼叉";
+        string full=SimSave.Json().Serialize(Plan);
+        var old=FindButton("simBagView",slot);
+        Check(ReadTip(old).Contains("鱼叉"),"current item tooltip");
+        BagMouse(1,true);
+        Check(Plan.bag[1].item==null&&TipEvent(old,true)&&((ToolTip)old.ToolTip).Content==null,
+            "tooltip arriving after right-click removal must be canceled");
+        Step("simBanner","撤销");
+        Check(SimSave.Json().Serialize(Plan)==full&&TipEvent(old,true),"undo must not revive old button");
+        old=FindButton("simBagView",slot);
+        Check(ReadTip(old).Contains("鱼叉"),"new tooltip works after undo");
+        var remove=FindButton("simBagView","卸下（右键）");
+        Act(old); // Rebuilds the bag without changing the model.
+        Act(remove);
+        Check(TipEvent(old,true)&&SimSave.Json().Serialize(Plan)==full,"detached controls ignore hover and click");
+        var covered=FindButton("simBagView",slot);
+        Step("simBagView","所有强化");
+        Check(TipEvent(covered,true),"overview covers inventory");
+        var socket=FindButton("overviewBody","装备 2 第 1 孔");
+        var header=FindButton("overviewBody","查看装备 2 鱼叉");
+        Step("simPopup","关闭所有强化");Step("simBagView","卸下（右键）");
+        Act(socket);
+        Check((int)Get("simPicker")==-1&&Plan.bag[1].item==null&&TipEvent(header,true),"old socket and header ignored");
+        Step("simBanner","撤销");Step("simHud","选择强化");Step("gemTabs","装备");
+        var gem=FindButton("gemList","通用装备 强化增幅 远古");
+        Check(ReadTip(gem).Contains("预览"),"active gem preview");
+        Step("simSelectorHead","×");
+        Check(TipEvent(gem,true),"closed selector must not preview a gem");
+        Call("OpenEquipmentSlot",1);
+        var candidate=FindButton("simPoolList","装备 鱼叉");
+        Call("LoadSimHero","crystal_maiden");
+        string other=SimSave.Json().Serialize(Plan);
+        Act(candidate);
+        Check(TipEvent(candidate,true)&&SimSave.Json().Serialize(Plan)==other,"stale candidate cannot change another hero");
+        Call("LoadSimHero","kunkka");
+        Check(SimSave.Json().Serialize(Plan)==full,"original equipment retained");
+        Console.WriteLine("Delayed UI: unload, undo, redraw, overlay, closed sockets, retired candidates and hero changes OK");
+    }
     static string ReadTip(Button button){
         var tip=button.ToolTip as ToolTip;
         Check(tip!=null,"hover card on "+AutomationProperties.GetName(button));
         string result="";
         foreach(bool open in new[]{true,false}){
-            var ev=(ToolTipEventArgs)Activator.CreateInstance(typeof(ToolTipEventArgs),Flags,null,new object[]{open},null);
-            ev.RoutedEvent=open?FrameworkElement.ToolTipOpeningEvent:FrameworkElement.ToolTipClosingEvent;
-            button.RaiseEvent(ev);
+            Check(!TipEvent(button,open),"active hover was not canceled");
             if(!open)continue;
             var content=(FrameworkElement)tip.Content;
             Check(content!=null,"tooltip built on hover");
@@ -709,7 +753,7 @@ class SimWindow {
             Call("PickSimItem",0);Call("EquipSim","item_wind_waker");
             Check(Result.Locked==0&&Result.Used==8&&Result.Slots[0].Charges==8,"reactivation when item changes");
             Press("simBanner","撤销");Check(Result.Locked==4,"restore inactive slots");
-            HudActions();ContinuousSockets();InventoryNavigation();SelectedAugmentFlow();AllCards();
+            HudActions();ContinuousSockets();InventoryNavigation();DelayedSimulationEvents();SelectedAugmentFlow();AllCards();
             Check(!File.Exists(Path.Combine(path,"collection.json")),"no collection data changed");
             Console.WriteLine("SimWindow PASSED: "+checks+" UI checks across 13 layouts");
         }finally{

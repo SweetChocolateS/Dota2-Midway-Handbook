@@ -121,7 +121,7 @@ public partial class Atlas {
                 else {tile.Background=HudTexture("inventory_item_well");At(tile,HudText((i+1).ToString(),12,Muted));}
                 var button=HudControl("指定物品栏 "+(i+1),B(tile,null,NextSimItem()==i?Gold:"#605461",1),()=>PickSimItem(pos),
                     "选中第 "+(i+1)+" 格，右击卸下"+(item.item==null?"":" "+index[item.item].name));
-                button.MaxWidth=54;button.Margin=M(1,2,1,2);button.PreviewMouseRightButtonDown+=(o,e)=>{e.Handled=true;RemoveSimItem(pos);};
+                button.MaxWidth=54;button.Margin=M(1,2,1,2);button.PreviewMouseRightButtonDown+=(o,e)=>{e.Handled=true;if(ActiveSimControl(button))RemoveSimItem(pos);};
                 At(slots,button,0,i+1);
             }
             var next=T("  装入第 "+(NextSimItem()+1)+" 格",12,HudGold);At(slots,next,0,7);At(foot,slots);

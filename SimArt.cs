@@ -58,7 +58,7 @@ public partial class Atlas {
         card.Background=Blend(accent?"#302B38":"#282632",accent?"#1B1924":"#161720");
         return card;
     }
-    static Button HudControl(string name,UIElement art,Action action,string tip=null){
+    Button HudControl(string name,UIElement art,Action action,string tip=null){
         var b=SimBtn(name,action,false,tip);b.Content=art;b.Padding=M();b.MinHeight=0;b.Margin=M();
         b.Background=Brushes.Transparent;b.BorderBrush=Brushes.Transparent;b.BorderThickness=M();
         b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.VerticalContentAlignment=VerticalAlignment.Stretch;
